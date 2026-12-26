@@ -1,0 +1,15 @@
+node_modules/
+dist/
+!tests/fixtures/repos/large-generated/dist/
+coverage/
+*.tsbuildinfo
+.env
+!tests/fixtures/repos/malicious/.env
+.env.local
+.env.*.local
+*.log
+playwright-report/
+test-results/
+.DS_Store
+Thumbs.db
+tmp/

@@ -1,0 +1,5 @@
+{
+  "fixture": "broken-syntax",
+  "expectedFilesParsed": 1,
+  "expectedFilesFailed": 1
+}

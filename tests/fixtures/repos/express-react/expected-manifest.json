@@ -1,0 +1,30 @@
+{
+  "fixture": "express-react",
+  "expectedLanguages": ["TypeScript"],
+  "expectedFrameworks": ["Express", "Mongoose", "React", "React Router"],
+  "expectedRoutes": [
+    { "method": "GET", "path": "/api/orders", "handler": "listOrders" },
+    { "method": "POST", "path": "/api/orders", "handler": "createOrder" }
+  ],
+  "expectedCycles": [
+    ["server/src/utils/a.ts", "server/src/utils/b.ts"]
+  ],
+  "expectedRuleIds": [
+    "SEC-04",
+    "REL-01",
+    "REL-02",
+    "REL-03",
+    "MNT-01",
+    "MNT-03",
+    "MNT-04",
+    "IMP-01"
+  ],
+  "expectedFlowChain": [
+    "OrdersPage",
+    "GET /api/orders",
+    "requireAuth",
+    "listOrders",
+    "fetchAllOrders",
+    "OrderModel"
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "name": "@codeatlas/analyzer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@codeatlas/shared": "*",
+    "@vscode/tree-sitter-wasm": "^0.3.1",
+    "ts-morph": "^29.1.1",
+    "web-tree-sitter": "^0.27.3"
+  }
+}

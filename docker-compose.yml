@@ -1,0 +1,40 @@
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    ports:
+      - '27017:27017'
+    volumes:
+      - mongo_data:/data/db
+
+  codeatlas:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
+    restart: unless-stopped
+    depends_on:
+      - mongo
+    ports:
+      - '10000:10000'
+    environment:
+      NODE_ENV: production
+      PORT: 10000
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:10000}
+      MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017/codeatlas}
+      SESSION_SECRET: ${SESSION_SECRET:-change-this-to-a-32-char-random-secret-value}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      AI_PROVIDER: ${AI_PROVIDER:-null}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-gemini-3.8-flash}
+      AI_MAX_RPM: ${AI_MAX_RPM:-10}
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-console}
+      EMAIL_API_KEY: ${EMAIL_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-noreply@codeatlas.local}
+      STORAGE_BUDGET_MB: ${STORAGE_BUDGET_MB:-450}
+      ENABLE_TEST_SANDBOX: 'false'
+
+volumes:
+  mongo_data:

@@ -1,0 +1,48 @@
+{
+  "name": "codeatlas-ai",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "build:packages": "npm run build --workspace=@codeatlas/shared && npm run build --workspace=@codeatlas/analyzer && npm run build --workspace=@codeatlas/graph && npm run build --workspace=@codeatlas/rules && npm run build --workspace=@codeatlas/ai",
+    "build": "npm run build:packages && npm run build --workspace=@codeatlas/api && npm run build --workspace=@codeatlas/web",
+    "dev": "concurrently -n api,web -c blue,cyan \"npm run dev --workspace=@codeatlas/api\" \"npm run dev --workspace=@codeatlas/web\"",
+    "dev:api": "npm run dev --workspace=@codeatlas/api",
+    "dev:web": "npm run dev --workspace=@codeatlas/web",
+    "start": "node apps/api/dist/index.js",
+    "db:indexes": "npm run db:indexes --workspace=@codeatlas/api",
+    "typecheck": "npm run build:packages && npm run typecheck --workspace=@codeatlas/api && npm run typecheck --workspace=@codeatlas/web",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^24.0.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "concurrently": "^9.1.2",
+    "eslint": "^9.39.0",
+    "eslint-config-prettier": "^10.1.5",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "eslint-plugin-react-hooks": "^7.0.1",
+    "globals": "^16.0.0",
+    "mongodb-memory-server": "^12.1.0",
+    "prettier": "^3.10.3",
+    "supertest": "^7.3.2",
+    "tsx": "^4.19.3",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^5.1.2"
+  }
+}

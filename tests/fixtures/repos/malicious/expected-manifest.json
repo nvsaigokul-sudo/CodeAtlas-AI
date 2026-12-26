@@ -1,0 +1,5 @@
+{
+  "fixture": "malicious",
+  "expectedRuleIds": ["SEC-01", "SEC-02", "SEC-03", "SEC-05"],
+  "plantedSecrets": ["ghp_FakeSecretTokenForTesting1234567890", "super_secret_fixture_password_98765"]
+}

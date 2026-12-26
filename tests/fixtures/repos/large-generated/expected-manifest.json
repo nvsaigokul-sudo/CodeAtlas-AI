@@ -1,0 +1,5 @@
+{
+  "fixture": "large-generated",
+  "expectedFilesParsed": 1,
+  "expectedSkippedReasons": ["excluded_dir", "minified", "generated"]
+}

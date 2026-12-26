@@ -1,0 +1,10 @@
+{
+  "fixture": "spring-rest",
+  "expectedLanguages": ["Java"],
+  "expectedFrameworks": ["Spring Boot", "Spring Data JPA"],
+  "expectedRoutes": [
+    { "method": "GET", "path": "/api/users", "handler": "UserController.getUsers" },
+    { "method": "POST", "path": "/api/users", "handler": "UserController.createUser" }
+  ],
+  "expectedSymbols": ["Application", "UserController", "UserService", "UserRepository", "User"]
+}

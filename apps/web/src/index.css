@@ -1,0 +1,104 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/jetbrains-mono';
+@import '@xyflow/react/dist/style.css';
+
+@theme {
+  --color-bg: #0b1020;
+  --color-surface-1: #121829;
+  --color-surface-2: #1a2236;
+  --color-border: #2a344d;
+  --color-text: #e7ecf5;
+  --color-text-muted: #9aa6bf;
+  --color-accent: #4f8cff;
+  --color-accent-2: #2dd4bf;
+  --color-critical: #f87171;
+  --color-high: #fb923c;
+  --color-medium: #facc15;
+  --color-low: #60a5fa;
+
+  --font-sans: 'Inter Variable', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono:
+    'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --radius-control: 6px;
+  --radius-panel: 10px;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    min-height: 100%;
+    overflow-x: hidden;
+  }
+
+  code,
+  pre,
+  kbd {
+    font-family: var(--font-mono);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* PRD Section 12: One CSS gradient layer, transform-only, paused when hidden or reduced-motion */
+@keyframes subtleDrift {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(-2%, 2%, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.landing-bg-layer {
+  background: radial-gradient(
+    ellipse 70% 50% at 50% 0%,
+    rgba(79, 140, 255, 0.14),
+    rgba(45, 212, 191, 0.04) 45%,
+    transparent 75%
+  );
+  animation: subtleDrift 22s ease-in-out infinite;
+  will-change: transform;
+}
+
+.landing-bg-layer[data-paused='true'] {
+  animation-play-state: paused;
+}
+
+/* Selected flow path SVG dash animation only (PRD Section 12) */
+@keyframes flowDash {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+
+.react-flow__edge.selected-flow-path path.react-flow__edge-path {
+  stroke: #4f8cff;
+  stroke-width: 2.5px;
+  stroke-dasharray: 6 4;
+  animation: flowDash 0.9s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-bg-layer,
+  .react-flow__edge.selected-flow-path path.react-flow__edge-path {
+    animation: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
+}

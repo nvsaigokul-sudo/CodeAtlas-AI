@@ -1,0 +1,15 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "references": [
+    { "path": "../../packages/shared" },
+    { "path": "../../packages/analyzer" },
+    { "path": "../../packages/graph" },
+    { "path": "../../packages/rules" },
+    { "path": "../../packages/ai" }
+  ],
+  "include": ["src"]
+}
