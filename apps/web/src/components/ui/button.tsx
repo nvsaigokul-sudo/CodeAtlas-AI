@@ -4,22 +4,24 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[6px] text-sm font-medium transition-colors duration-120 disabled:pointer-events-none disabled:opacity-50 cursor-pointer select-none',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[6px] text-sm font-medium transition-all duration-150 disabled:pointer-events-none disabled:opacity-50 cursor-pointer select-none',
   {
     variants: {
       variant: {
-        // PRD Section 11: Buttons with accent fill use bg (#0B1020) as text color for >=4.5:1 contrast
-        primary: 'bg-[#4F8CFF] text-[#0B1020] font-semibold hover:bg-[#6ba0ff] active:bg-[#3f7ef5]',
+        primary:
+          'bg-[#0F766E] text-white font-medium shadow-[0_1px_2px_rgba(15,118,110,0.22)] hover:bg-[#0D5E58] active:bg-[#0A4E49]',
+        dark: 'bg-[#14171A] text-white font-medium shadow-[0_1px_2px_rgba(17,24,39,0.18)] hover:bg-[#252A30] active:bg-[#0D1012]',
         secondary:
-          'bg-[#1A2236] text-[#E7ECF5] border border-[#2A344D] hover:bg-[#222c46] hover:border-[#3b496b]',
-        ghost: 'text-[#9AA6BF] hover:text-[#E7ECF5] hover:bg-[#1A2236]',
-        danger: 'bg-[#F87171]/15 text-[#F87171] border border-[#F87171]/40 hover:bg-[#F87171]/25',
+          'bg-white text-[#14171A] border border-[#D8D5CD] shadow-[0_1px_2px_rgba(17,24,39,0.03)] hover:bg-[#F5F4EF] hover:border-[#C7C3B9]',
+        ghost: 'text-[#525B65] hover:text-[#14171A] hover:bg-[#EFECE4]/80',
+        danger:
+          'bg-[#FEF2F2] text-[#B91C1C] border border-[#FECACA] hover:bg-[#FEE2E2] hover:border-[#FCA5A5]',
       },
       size: {
         sm: 'h-8 px-3 text-xs',
         md: 'h-9 px-4 text-sm',
         lg: 'h-11 px-5 text-sm',
-        icon: 'h-9 w-9 p-0',
+        icon: 'h-8 w-8 p-0',
       },
     },
     defaultVariants: {

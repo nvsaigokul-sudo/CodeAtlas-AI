@@ -4,18 +4,23 @@
 @import '@xyflow/react/dist/style.css';
 
 @theme {
-  --color-bg: #0b1020;
-  --color-surface-1: #121829;
-  --color-surface-2: #1a2236;
-  --color-border: #2a344d;
-  --color-text: #e7ecf5;
-  --color-text-muted: #9aa6bf;
-  --color-accent: #4f8cff;
-  --color-accent-2: #2dd4bf;
-  --color-critical: #f87171;
-  --color-high: #fb923c;
-  --color-medium: #facc15;
-  --color-low: #60a5fa;
+  --color-bg: #faf9f6;
+  --color-surface-1: #ffffff;
+  --color-surface-2: #f3f2ec;
+  --color-surface-subtle: #f6f5f0;
+  --color-border: #e5e3dc;
+  --color-border-strong: #d4d1c7;
+  --color-text: #14171a;
+  --color-text-muted: #525b65;
+  --color-text-subtle: #707a84;
+  --color-accent: #0f766e;
+  --color-accent-hover: #0d5e58;
+  --color-accent-soft: #f0fdfa;
+  --color-accent-border: #99f6e4;
+  --color-critical: #b91c1c;
+  --color-high: #c2410c;
+  --color-medium: #a16207;
+  --color-low: #1d4ed8;
 
   --font-sans: 'Inter Variable', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono:
@@ -26,13 +31,17 @@
 }
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
   html,
   body {
     background-color: var(--color-bg);
     color: var(--color-text);
     font-family: var(--font-sans);
     font-size: 14px;
-    line-height: 1.5;
+    line-height: 1.55;
     min-height: 100%;
     overflow-x: hidden;
   }
@@ -49,35 +58,35 @@
   }
 }
 
-/* PRD Section 12: One CSS gradient layer, transform-only, paused when hidden or reduced-motion */
-@keyframes subtleDrift {
-  0% {
-    transform: translate3d(0, 0, 0);
-  }
-  50% {
-    transform: translate3d(-2%, 2%, 0);
-  }
-  100% {
-    transform: translate3d(0, 0, 0);
-  }
+/* Subtle architectural dot grid for hero & graph workspaces */
+.atlas-dot-grid {
+  background-image: radial-gradient(rgba(20, 23, 26, 0.08) 1px, transparent 1px);
+  background-size: 24px 24px;
 }
 
-.landing-bg-layer {
-  background: radial-gradient(
-    ellipse 70% 50% at 50% 0%,
-    rgba(79, 140, 255, 0.14),
-    rgba(45, 212, 191, 0.04) 45%,
-    transparent 75%
-  );
-  animation: subtleDrift 22s ease-in-out infinite;
-  will-change: transform;
+/* React Flow light editorial controls styling */
+.react-flow__controls {
+  box-shadow: 0 1px 3px rgba(17, 24, 39, 0.08);
+  border: 1px solid #e5e3dc;
+  border-radius: 8px;
+  overflow: hidden;
 }
 
-.landing-bg-layer[data-paused='true'] {
-  animation-play-state: paused;
+.react-flow__controls-button {
+  background-color: #ffffff;
+  color: #14171a;
+  border-bottom: 1px solid #e5e3dc;
 }
 
-/* Selected flow path SVG dash animation only (PRD Section 12) */
+.react-flow__controls-button:hover {
+  background-color: #f3f2ec;
+}
+
+.react-flow__controls-button svg {
+  fill: #14171a;
+}
+
+/* Selected flow path SVG dash animation only */
 @keyframes flowDash {
   to {
     stroke-dashoffset: -20;
@@ -85,14 +94,16 @@
 }
 
 .react-flow__edge.selected-flow-path path.react-flow__edge-path {
-  stroke: #4f8cff;
+  stroke: #0f766e;
   stroke-width: 2.5px;
   stroke-dasharray: 6 4;
   animation: flowDash 0.9s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .landing-bg-layer,
+  html {
+    scroll-behavior: auto;
+  }
   .react-flow__edge.selected-flow-path path.react-flow__edge-path {
     animation: none !important;
   }

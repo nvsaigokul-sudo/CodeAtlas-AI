@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Clock, Edit3, Plus, Search, Trash2, X, Check } from 'lucide-react';
+import { Check, Clock, Edit3, Plus, Search, Trash2, X } from 'lucide-react';
 import { apiRequest } from '@/lib/api';
 import { useWorkspaceStore } from '@/lib/store';
 import { Button } from '@/components/ui/button';
@@ -61,10 +61,10 @@ export function HistorySidebar() {
   return (
     <aside
       aria-label="Analysis history"
-      className="fixed inset-y-0 left-0 z-40 flex w-68 flex-col border-r border-[#2A344D] bg-[#121829] md:static md:z-auto md:w-64 md:shrink-0"
+      className="fixed inset-y-0 left-0 z-40 flex w-68 flex-col border-r border-[#E5E3DC] bg-[#F5F4EF] md:static md:z-auto md:w-64 md:shrink-0"
     >
-      <div className="flex items-center justify-between border-b border-[#2A344D] px-3 py-3">
-        <span className="text-xs font-semibold uppercase tracking-wider text-[#9AA6BF]">
+      <div className="flex h-12 items-center justify-between border-b border-[#E5E3DC] px-3.5">
+        <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#525B65]">
           History
         </span>
         <div className="flex items-center gap-1">
@@ -86,29 +86,31 @@ export function HistorySidebar() {
       </div>
 
       {!isUser ? (
-        <div className="p-4 text-xs text-[#9AA6BF]">
-          <div className="flex items-center gap-1.5 font-medium text-[#E7ECF5]">
-            <Clock className="h-3.5 w-3.5 text-[#FACC15]" />
-            <span>Guest Session</span>
-          </div>
-          <p className="mt-2 leading-relaxed">
-            Guest analyses include all four views and PDF export, and expire automatically after 24
-            hours. Sign up or log in to save this analysis permanently.
-          </p>
-          <div className="mt-3 flex gap-2">
-            <Button variant="secondary" size="sm" asChild>
-              <Link to="/login">Log in</Link>
-            </Button>
-            <Button variant="ghost" size="sm" asChild>
-              <Link to="/register">Sign up</Link>
-            </Button>
+        <div className="p-4 text-xs text-[#525B65]">
+          <div className="rounded-[8px] border border-[#E5E3DC] bg-white p-3.5 shadow-[0_1px_2px_rgba(17,24,39,0.03)]">
+            <div className="flex items-center gap-1.5 font-semibold text-[#14171A]">
+              <Clock className="h-3.5 w-3.5 text-[#0F766E]" />
+              <span>Guest Session</span>
+            </div>
+            <p className="mt-2 leading-relaxed text-[#525B65]">
+              Guest analyses include all four views and PDF export, and expire automatically after
+              24 hours. Sign in to save analyses permanently.
+            </p>
+            <div className="mt-3 flex gap-2">
+              <Button variant="primary" size="sm" asChild>
+                <Link to="/login">Log in</Link>
+              </Button>
+              <Button variant="secondary" size="sm" asChild>
+                <Link to="/register">Sign up</Link>
+              </Button>
+            </div>
           </div>
         </div>
       ) : (
         <>
-          <div className="border-b border-[#2A344D] p-2.5">
+          <div className="border-b border-[#E5E3DC] p-2.5">
             <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#9AA6BF]" />
+              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#707A84]" />
               <Input
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
@@ -119,19 +121,19 @@ export function HistorySidebar() {
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-2 space-y-1">
+          <div className="flex-1 space-y-1 overflow-y-auto p-2">
             {(data?.items ?? []).length === 0 ? (
-              <p className="px-2 py-6 text-center text-xs text-[#9AA6BF]">No saved analyses yet.</p>
+              <p className="px-2 py-8 text-center text-xs text-[#707A84]">No saved analyses yet.</p>
             ) : (
               data?.items.map((item) => {
                 const active = item.analysisId === analysisId;
                 return (
                   <div
                     key={item.analysisId}
-                    className={`group rounded-[6px] border px-2.5 py-2 text-xs transition-colors ${
+                    className={`group rounded-[7px] border px-2.5 py-2 text-xs transition-colors ${
                       active
-                        ? 'border-[#4F8CFF]/60 bg-[#1A2236] text-[#E7ECF5]'
-                        : 'border-transparent hover:bg-[#1A2236]/70 text-[#9AA6BF]'
+                        ? 'border-[#99F6E4] bg-white text-[#14171A] shadow-[0_1px_2px_rgba(17,24,39,0.04)]'
+                        : 'border-transparent text-[#525B65] hover:bg-white/75 hover:text-[#14171A]'
                     }`}
                   >
                     {editingId === item.analysisId ? (
@@ -150,7 +152,7 @@ export function HistorySidebar() {
                           }
                           aria-label="Save title"
                         >
-                          <Check className="h-3.5 w-3.5 text-[#2DD4BF]" />
+                          <Check className="h-3.5 w-3.5 text-[#0F766E]" />
                         </Button>
                       </div>
                     ) : (
@@ -162,8 +164,8 @@ export function HistorySidebar() {
                             if (window.innerWidth < 768) setSidebarOpen(false);
                           }}
                         >
-                          <div className="truncate font-medium text-[#E7ECF5]">{item.title}</div>
-                          <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[#9AA6BF]">
+                          <div className="truncate font-medium text-[#14171A]">{item.title}</div>
+                          <div className="mt-0.5 flex items-center gap-1.5 font-mono text-[10px] text-[#707A84]">
                             <span className="uppercase">{item.status}</span>
                             <span>·</span>
                             <span>{new Date(item.createdAt).toLocaleDateString()}</span>
@@ -177,7 +179,7 @@ export function HistorySidebar() {
                               setEditTitle(item.title);
                             }}
                             aria-label={`Rename ${item.title}`}
-                            className="rounded p-1 text-[#9AA6BF] hover:bg-[#0B1020] hover:text-[#E7ECF5]"
+                            className="rounded p-1 text-[#707A84] hover:bg-[#F3F2EC] hover:text-[#14171A]"
                           >
                             <Edit3 className="h-3 w-3" />
                           </button>
@@ -185,7 +187,7 @@ export function HistorySidebar() {
                             type="button"
                             onClick={() => deleteMutation.mutate(item.analysisId)}
                             aria-label={`Delete ${item.title}`}
-                            className="rounded p-1 text-[#9AA6BF] hover:bg-[#0B1020] hover:text-[#F87171]"
+                            className="rounded p-1 text-[#707A84] hover:bg-[#FEF2F2] hover:text-[#B91C1C]"
                           >
                             <Trash2 className="h-3 w-3" />
                           </button>

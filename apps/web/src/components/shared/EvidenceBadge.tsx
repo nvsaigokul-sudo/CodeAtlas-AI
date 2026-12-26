@@ -11,8 +11,8 @@ import {
 import { cn } from '@/lib/utils';
 
 /**
- * PRD Section 10: Facts, inferences, AI interpretation, and unknowns
- * are visually distinct by LABEL AND ICON, never color alone.
+ * Facts, inferences, AI interpretation, and unknowns are visually distinct
+ * by both label and icon (never color alone) with WCAG AA light-surface contrast.
  */
 export function EvidenceOriginBadge({
   label,
@@ -25,22 +25,22 @@ export function EvidenceOriginBadge({
     detected: {
       text: 'Detected',
       icon: CheckCircle2,
-      style: 'border-[#2DD4BF]/40 bg-[#2DD4BF]/10 text-[#2DD4BF]',
+      style: 'border-[#99F6E4] bg-[#F0FDFA] text-[#0F766E]',
     },
     inferred: {
       text: 'Inferred',
       icon: GitBranch,
-      style: 'border-[#4F8CFF]/40 bg-[#4F8CFF]/10 text-[#4F8CFF]',
+      style: 'border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8]',
     },
     ai_interpretation: {
       text: 'AI interpretation',
       icon: Sparkles,
-      style: 'border-[#FACC15]/40 bg-[#FACC15]/10 text-[#FACC15]',
+      style: 'border-[#FDE68A] bg-[#FFFBEB] text-[#B45309]',
     },
     unknown: {
       text: 'Unknown',
       icon: HelpCircle,
-      style: 'border-[#2A344D] bg-[#1A2236] text-[#9AA6BF]',
+      style: 'border-[#E5E3DC] bg-[#F3F2EC] text-[#525B65]',
     },
   }[label];
 
@@ -48,12 +48,12 @@ export function EvidenceOriginBadge({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded-[6px] border px-2 py-0.5 text-xs font-medium',
+        'inline-flex items-center gap-1 rounded-[5px] border px-2 py-0.5 text-[11px] font-medium',
         config.style,
         className,
       )}
     >
-      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
       <span>{config.text}</span>
     </span>
   );
@@ -71,22 +71,22 @@ export function SeverityBadge({
     critical: {
       label: 'Critical',
       icon: AlertOctagon,
-      style: 'border-[#F87171]/50 bg-[#F87171]/15 text-[#F87171]',
+      style: 'border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]',
     },
     high: {
       label: 'High',
       icon: ShieldAlert,
-      style: 'border-[#FB923C]/50 bg-[#FB923C]/15 text-[#FB923C]',
+      style: 'border-[#FED7AA] bg-[#FFF7ED] text-[#C2410C]',
     },
     medium: {
       label: 'Medium',
       icon: AlertTriangle,
-      style: 'border-[#FACC15]/50 bg-[#FACC15]/15 text-[#FACC15]',
+      style: 'border-[#FDE68A] bg-[#FEFCE8] text-[#A16207]',
     },
     low: {
       label: 'Low',
       icon: Info,
-      style: 'border-[#60A5FA]/50 bg-[#60A5FA]/15 text-[#60A5FA]',
+      style: 'border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8]',
     },
   };
   const item = map[norm] ?? map.low!;
@@ -94,12 +94,12 @@ export function SeverityBadge({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded-[6px] border px-2 py-0.5 text-xs font-semibold uppercase tracking-wide',
+        'inline-flex items-center gap-1 rounded-[5px] border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide',
         item.style,
         className,
       )}
     >
-      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
       <span>{item.label}</span>
     </span>
   );

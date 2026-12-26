@@ -55,10 +55,10 @@ interface ReportPayload {
 }
 
 const SEV_COLORS: Record<string, string> = {
-  critical: '#F87171',
-  high: '#FB923C',
-  medium: '#FACC15',
-  low: '#60A5FA',
+  critical: '#B91C1C',
+  high: '#C2410C',
+  medium: '#A16207',
+  low: '#1D4ED8',
 };
 
 export function ReportTab() {
@@ -88,7 +88,7 @@ export function ReportTab() {
 
   if (error || !data) {
     return (
-      <div className="rounded-[10px] border border-[#2A344D] bg-[#121829] p-6 text-sm text-[#9AA6BF]">
+      <div className="rounded-[10px] border border-[#E5E3DC] bg-white p-6 text-sm text-[#525B65] shadow-[0_1px_2px_rgba(17,24,39,0.03)]">
         {error instanceof ApiClientError && error.code === 'NOT_READY'
           ? 'The engineering report is still being assembled. It will appear automatically once static rules and validation complete.'
           : 'Report data is not available for this analysis.'}
@@ -97,58 +97,61 @@ export function ReportTab() {
   }
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
-      {/* Sticky left section index (PRD Section 9) */}
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[224px_minmax(0,1fr)]">
+      {/* Sticky Left Section Index */}
       <aside className="hidden lg:block">
-        <div className="sticky top-28 space-y-3 rounded-[10px] border border-[#2A344D] bg-[#121829] p-4">
-          <div className="text-xs font-semibold uppercase tracking-wider text-[#9AA6BF]">
+        <div className="sticky top-28 space-y-3 rounded-[10px] border border-[#E5E3DC] bg-white p-4 shadow-[0_1px_2px_rgba(17,24,39,0.03)]">
+          <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#707A84]">
             Report Sections
           </div>
-          <nav aria-label="Report table of contents" className="space-y-1">
+          <nav aria-label="Report table of contents" className="space-y-0.5">
             {data.sections.map((s) => (
               <a
                 key={s.key}
                 href={`#section-${s.key}`}
-                className="block rounded-[6px] px-2 py-1.5 text-xs text-[#9AA6BF] hover:bg-[#1A2236] hover:text-[#E7ECF5]"
+                className="block rounded-[6px] px-2.5 py-1.5 text-xs text-[#525B65] transition-colors hover:bg-[#F3F2EC] hover:text-[#14171A]"
               >
                 {s.title}
               </a>
             ))}
             <a
               href="#section-charts"
-              className="block rounded-[6px] px-2 py-1.5 text-xs text-[#9AA6BF] hover:bg-[#1A2236] hover:text-[#E7ECF5]"
+              className="block rounded-[6px] px-2.5 py-1.5 text-xs text-[#525B65] transition-colors hover:bg-[#F3F2EC] hover:text-[#14171A]"
             >
-              Charts & Metrics
+              Charts &amp; Metrics
             </a>
             <a
               href="#section-findings"
-              className="block rounded-[6px] px-2 py-1.5 text-xs text-[#9AA6BF] hover:bg-[#1A2236] hover:text-[#E7ECF5]"
+              className="block rounded-[6px] px-2.5 py-1.5 text-xs text-[#525B65] transition-colors hover:bg-[#F3F2EC] hover:text-[#14171A]"
             >
               Findings ({data.findings.length})
             </a>
           </nav>
 
-          <Button variant="primary" size="sm" className="w-full" asChild>
-            <a href={`/api/v1/analyses/${analysisId}/report.pdf`} download>
-              <Download className="h-3.5 w-3.5" />
-              <span>Download PDF</span>
-            </a>
-          </Button>
+          <div className="border-t border-[#ECEAE2] pt-3">
+            <Button variant="primary" size="sm" className="w-full" asChild>
+              <a href={`/api/v1/analyses/${analysisId}/report.pdf`} download>
+                <Download className="h-3.5 w-3.5" />
+                <span>Download PDF</span>
+              </a>
+            </Button>
+          </div>
         </div>
       </aside>
 
-      {/* Main Document */}
+      {/* Main Engineering Document */}
       <div className="min-w-0 space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[#2A344D] bg-[#121829] p-4">
-          <div className="flex items-start gap-2.5 text-xs text-[#9AA6BF]">
-            <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#4F8CFF]" />
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[#E5E3DC] bg-white p-4 shadow-[0_1px_2px_rgba(17,24,39,0.03)]">
+          <div className="flex items-start gap-2.5 text-xs text-[#525B65]">
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#0F766E]" />
             <div>
-              <span className="font-semibold text-[#E7ECF5]">
+              <span className="font-semibold text-[#14171A]">
                 Static analysis only. This is not a complete security audit. Tests were not
                 executed.
               </span>
               <span className="ml-2">
-                AI status: <strong className="uppercase text-[#E7ECF5]">{data.aiStatus}</strong>
+                AI status:{' '}
+                <strong className="font-mono uppercase text-[#14171A]">{data.aiStatus}</strong>
                 {data.droppedAiClaims > 0 && ` (${data.droppedAiClaims} unverified claims dropped)`}
               </span>
             </div>
@@ -166,21 +169,23 @@ export function ReportTab() {
           <section
             key={section.key}
             id={`section-${section.key}`}
-            className="rounded-[10px] border border-[#2A344D] bg-[#121829] p-5"
+            className="rounded-[10px] border border-[#E5E3DC] bg-white p-5 shadow-[0_1px_2px_rgba(17,24,39,0.03)] sm:p-6"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2A344D] pb-3">
-              <h2 className="text-lg font-semibold text-[#E7ECF5]">{section.title}</h2>
-              <span className="font-mono text-[11px] uppercase text-[#9AA6BF]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ECEAE2] pb-3">
+              <h2 className="text-lg font-semibold tracking-[-0.015em] text-[#14171A]">
+                {section.title}
+              </h2>
+              <span className="font-mono text-[11px] uppercase text-[#707A84]">
                 {section.source.replace(/_/g, ' ')}
               </span>
             </div>
 
-            <div className="mt-4 space-y-4">
+            <div className="mt-4 space-y-5">
               {section.blocks.map((block, idx) => (
                 <div key={idx} className="space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
                     {block.heading && (
-                      <h3 className="text-sm font-semibold text-[#E7ECF5]">{block.heading}</h3>
+                      <h3 className="text-sm font-semibold text-[#14171A]">{block.heading}</h3>
                     )}
                     <EvidenceOriginBadge label={block.label} />
                     {(block.evidenceIds ?? []).slice(0, 3).map((evId) => (
@@ -188,7 +193,7 @@ export function ReportTab() {
                         key={evId}
                         type="button"
                         onClick={() => openEvidence(analysisId!, evId)}
-                        className="inline-flex items-center gap-1 rounded-[6px] border border-[#2A344D] bg-[#0B1020] px-2 py-0.5 text-[11px] text-[#4F8CFF] hover:border-[#4F8CFF]"
+                        className="inline-flex items-center gap-1 rounded-[5px] border border-[#E5E3DC] bg-[#FAF9F6] px-2 py-0.5 font-mono text-[11px] text-[#0F766E] transition-colors hover:border-[#0F766E] hover:bg-[#F0FDFA] cursor-pointer"
                       >
                         <Eye className="h-3 w-3" />
                         <span>View evidence ({evId})</span>
@@ -196,25 +201,25 @@ export function ReportTab() {
                     ))}
                   </div>
 
-                  <p className="text-sm leading-relaxed text-[#E7ECF5]/90">{block.text}</p>
+                  <p className="text-sm leading-relaxed text-[#374151]">{block.text}</p>
 
                   {block.items && block.items.length > 0 && (
-                    <div className="overflow-x-auto rounded-[6px] border border-[#2A344D]">
+                    <div className="overflow-x-auto rounded-[8px] border border-[#E5E3DC]">
                       <table className="w-full text-left text-xs">
-                        <thead className="bg-[#1A2236] text-[#9AA6BF]">
+                        <thead className="border-b border-[#E5E3DC] bg-[#F6F5F0] text-[#525B65]">
                           <tr>
                             {Object.keys(block.items[0]!).map((col) => (
-                              <th key={col} className="px-3 py-2 font-medium capitalize">
+                              <th key={col} className="px-3.5 py-2.5 font-semibold capitalize">
                                 {col}
                               </th>
                             ))}
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[#2A344D] bg-[#0B1020]">
+                        <tbody className="divide-y divide-[#ECEAE2] bg-white text-[#14171A]">
                           {block.items.slice(0, 20).map((row, rIdx) => (
-                            <tr key={rIdx}>
+                            <tr key={rIdx} className="hover:bg-[#FAF9F6]">
                               {Object.values(row).map((val, cIdx) => (
-                                <td key={cIdx} className="px-3 py-2 font-mono text-[11px]">
+                                <td key={cIdx} className="px-3.5 py-2 font-mono text-[11px]">
                                   {String(val ?? '—')}
                                 </td>
                               ))}
@@ -230,49 +235,53 @@ export function ReportTab() {
           </section>
         ))}
 
-        {/* Charts + Required Accessible Data Tables (PRD 7.2) */}
+        {/* Charts + Accessible Data Tables */}
         <section
           id="section-charts"
-          className="rounded-[10px] border border-[#2A344D] bg-[#121829] p-5 space-y-5"
+          className="space-y-5 rounded-[10px] border border-[#E5E3DC] bg-white p-5 shadow-[0_1px_2px_rgba(17,24,39,0.03)] sm:p-6"
         >
-          <h2 className="border-b border-[#2A344D] pb-3 text-lg font-semibold">Charts & Metrics</h2>
+          <h2 className="border-b border-[#ECEAE2] pb-3 text-lg font-semibold tracking-[-0.015em] text-[#14171A]">
+            Charts &amp; Metrics
+          </h2>
 
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
             <div>
-              <h3 className="mb-2 text-sm font-semibold">Findings by Severity</h3>
-              <div className="h-52 w-full rounded-[6px] border border-[#2A344D] bg-[#0B1020] p-2">
+              <h3 className="mb-2 text-sm font-semibold text-[#14171A]">Findings by Severity</h3>
+              <div className="h-52 w-full rounded-[8px] border border-[#E5E3DC] bg-[#FAF9F6] p-2">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={data.charts.findingsBySeverity}>
-                    <CartesianGrid stroke="#2A344D" strokeDasharray="3 3" />
-                    <XAxis dataKey="severity" stroke="#9AA6BF" fontSize={11} />
-                    <YAxis stroke="#9AA6BF" fontSize={11} allowDecimals={false} />
+                    <CartesianGrid stroke="#E5E3DC" strokeDasharray="3 3" />
+                    <XAxis dataKey="severity" stroke="#525B65" fontSize={11} />
+                    <YAxis stroke="#525B65" fontSize={11} allowDecimals={false} />
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: '#121829',
-                        borderColor: '#2A344D',
+                        backgroundColor: '#FFFFFF',
+                        borderColor: '#E5E3DC',
+                        color: '#14171A',
+                        borderRadius: 6,
                         fontSize: 12,
                       }}
                     />
                     <Bar dataKey="count" radius={[4, 4, 0, 0]}>
                       {data.charts.findingsBySeverity.map((entry) => (
-                        <Cell key={entry.severity} fill={SEV_COLORS[entry.severity] ?? '#4F8CFF'} />
+                        <Cell key={entry.severity} fill={SEV_COLORS[entry.severity] ?? '#0F766E'} />
                       ))}
                     </Bar>
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-              <table className="mt-2 w-full text-left text-xs border border-[#2A344D]">
-                <thead className="bg-[#1A2236] text-[#9AA6BF]">
+              <table className="mt-2.5 w-full overflow-hidden rounded-[6px] border border-[#E5E3DC] text-left text-xs">
+                <thead className="border-b border-[#E5E3DC] bg-[#F6F5F0] text-[#525B65]">
                   <tr>
-                    <th className="px-2.5 py-1.5">Severity</th>
-                    <th className="px-2.5 py-1.5">Count</th>
+                    <th className="px-3 py-1.5 font-semibold">Severity</th>
+                    <th className="px-3 py-1.5 font-semibold">Count</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#2A344D] bg-[#0B1020]">
+                <tbody className="divide-y divide-[#ECEAE2] bg-white">
                   {data.charts.findingsBySeverity.map((r) => (
                     <tr key={r.severity}>
-                      <td className="px-2.5 py-1.5 uppercase">{r.severity}</td>
-                      <td className="px-2.5 py-1.5 font-mono">{r.count}</td>
+                      <td className="px-3 py-1.5 uppercase text-[#525B65]">{r.severity}</td>
+                      <td className="px-3 py-1.5 font-mono text-[#14171A]">{r.count}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -280,42 +289,44 @@ export function ReportTab() {
             </div>
 
             <div>
-              <h3 className="mb-2 text-sm font-semibold">Language Distribution</h3>
-              <div className="h-52 w-full rounded-[6px] border border-[#2A344D] bg-[#0B1020] p-2">
+              <h3 className="mb-2 text-sm font-semibold text-[#14171A]">Language Distribution</h3>
+              <div className="h-52 w-full rounded-[8px] border border-[#E5E3DC] bg-[#FAF9F6] p-2">
                 {data.charts.languageDistribution.length > 0 ? (
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={data.charts.languageDistribution}>
-                      <CartesianGrid stroke="#2A344D" strokeDasharray="3 3" />
-                      <XAxis dataKey="language" stroke="#9AA6BF" fontSize={11} />
-                      <YAxis stroke="#9AA6BF" fontSize={11} allowDecimals={false} />
+                      <CartesianGrid stroke="#E5E3DC" strokeDasharray="3 3" />
+                      <XAxis dataKey="language" stroke="#525B65" fontSize={11} />
+                      <YAxis stroke="#525B65" fontSize={11} allowDecimals={false} />
                       <Tooltip
                         contentStyle={{
-                          backgroundColor: '#121829',
-                          borderColor: '#2A344D',
+                          backgroundColor: '#FFFFFF',
+                          borderColor: '#E5E3DC',
+                          color: '#14171A',
+                          borderRadius: 6,
                           fontSize: 12,
                         }}
                       />
-                      <Bar dataKey="files" fill="#2DD4BF" radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="files" fill="#0F766E" radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 ) : (
-                  <div className="flex h-full items-center justify-center text-xs text-[#9AA6BF]">
+                  <div className="flex h-full items-center justify-center text-xs text-[#707A84]">
                     No supported source languages detected.
                   </div>
                 )}
               </div>
-              <table className="mt-2 w-full text-left text-xs border border-[#2A344D]">
-                <thead className="bg-[#1A2236] text-[#9AA6BF]">
+              <table className="mt-2.5 w-full overflow-hidden rounded-[6px] border border-[#E5E3DC] text-left text-xs">
+                <thead className="border-b border-[#E5E3DC] bg-[#F6F5F0] text-[#525B65]">
                   <tr>
-                    <th className="px-2.5 py-1.5">Language</th>
-                    <th className="px-2.5 py-1.5">Files</th>
+                    <th className="px-3 py-1.5 font-semibold">Language</th>
+                    <th className="px-3 py-1.5 font-semibold">Files</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#2A344D] bg-[#0B1020]">
+                <tbody className="divide-y divide-[#ECEAE2] bg-white">
                   {data.charts.languageDistribution.map((r) => (
                     <tr key={r.language}>
-                      <td className="px-2.5 py-1.5">{r.language}</td>
-                      <td className="px-2.5 py-1.5 font-mono">{r.files}</td>
+                      <td className="px-3 py-1.5 text-[#525B65]">{r.language}</td>
+                      <td className="px-3 py-1.5 font-mono text-[#14171A]">{r.files}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -324,39 +335,39 @@ export function ReportTab() {
           </div>
         </section>
 
-        {/* Detailed Findings with Evidence & Cross-Links */}
+        {/* Detailed Findings */}
         <section
           id="section-findings"
-          className="rounded-[10px] border border-[#2A344D] bg-[#121829] p-5"
+          className="rounded-[10px] border border-[#E5E3DC] bg-white p-5 shadow-[0_1px_2px_rgba(17,24,39,0.03)] sm:p-6"
         >
-          <h2 className="border-b border-[#2A344D] pb-3 text-lg font-semibold">
+          <h2 className="border-b border-[#ECEAE2] pb-3 text-lg font-semibold tracking-[-0.015em] text-[#14171A]">
             Evidence-Backed Findings ({data.findings.length})
           </h2>
 
           {data.findings.length === 0 ? (
-            <p className="mt-4 text-xs text-[#9AA6BF]">
+            <p className="mt-4 text-xs text-[#525B65]">
               No findings from the {analysis.coverage?.rulesRun ?? 16} rules that ran. Static rules
               cannot guarantee the absence of defects.
             </p>
           ) : (
-            <div className="mt-4 divide-y divide-[#2A344D]">
+            <div className="mt-4 divide-y divide-[#ECEAE2]">
               {data.findings.map((f) => (
                 <article
                   key={f.id}
                   className={`py-4 first:pt-0 last:pb-0 ${
-                    focusedFinding === f.id ? 'rounded-[6px] bg-[#1A2236] px-3' : ''
+                    focusedFinding === f.id ? 'rounded-[8px] bg-[#F0FDFA] px-3' : ''
                   }`}
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <SeverityBadge severity={f.severity} />
-                    <span className="font-mono text-xs text-[#9AA6BF]">{f.ruleId}</span>
-                    <span className="rounded border border-[#2A344D] px-1.5 py-0.5 text-[11px] text-[#9AA6BF]">
+                    <span className="font-mono text-xs text-[#525B65]">{f.ruleId}</span>
+                    <span className="rounded-[5px] border border-[#E5E3DC] bg-[#F6F5F0] px-1.5 py-0.5 text-[11px] text-[#525B65]">
                       {f.status === 'confirmed' ? 'Confirmed in source' : 'Potential risk'}
                     </span>
                   </div>
-                  <h3 className="mt-1.5 text-sm font-semibold text-[#E7ECF5]">{f.title}</h3>
-                  <p className="mt-1 text-xs leading-relaxed text-[#9AA6BF]">{f.description}</p>
-                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                  <h3 className="mt-2 text-sm font-semibold text-[#14171A]">{f.title}</h3>
+                  <p className="mt-1 text-xs leading-relaxed text-[#525B65]">{f.description}</p>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
                     {f.evidenceIds.map((evId) => (
                       <Button
                         key={evId}
@@ -364,7 +375,7 @@ export function ReportTab() {
                         size="sm"
                         onClick={() => openEvidence(analysisId!, evId)}
                       >
-                        <Eye className="h-3.5 w-3.5" />
+                        <Eye className="h-3.5 w-3.5 text-[#0F766E]" />
                         <span>View evidence ({evId})</span>
                       </Button>
                     ))}

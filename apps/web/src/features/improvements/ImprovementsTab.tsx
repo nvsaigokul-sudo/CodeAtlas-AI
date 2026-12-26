@@ -79,21 +79,22 @@ function SideBySideDiffViewer({
     const langExt = filePath.endsWith('.java')
       ? java()
       : javascript({ typescript: true, jsx: true });
-    const darkTheme = EditorView.theme(
-      {
-        '&': { backgroundColor: '#0B1020', color: '#E7ECF5', fontSize: '12px' },
-        '.cm-gutters': { backgroundColor: '#121829', color: '#9AA6BF', borderColor: '#2A344D' },
+    const lightTheme = EditorView.theme({
+      '&': { backgroundColor: '#FFFFFF', color: '#14171A', fontSize: '12px' },
+      '.cm-gutters': {
+        backgroundColor: '#F6F5F0',
+        color: '#707A84',
+        borderRight: '1px solid #E5E3DC',
       },
-      { dark: true },
-    );
+    });
     const view = new MergeView({
       a: {
         doc: before,
-        extensions: [langExt, darkTheme, EditorState.readOnly.of(true)],
+        extensions: [langExt, lightTheme, EditorState.readOnly.of(true)],
       },
       b: {
         doc: after,
-        extensions: [langExt, darkTheme, EditorState.readOnly.of(true)],
+        extensions: [langExt, lightTheme, EditorState.readOnly.of(true)],
       },
       parent: containerRef.current,
     });
@@ -103,7 +104,7 @@ function SideBySideDiffViewer({
   return (
     <div
       ref={containerRef}
-      className="max-h-80 overflow-auto rounded-[6px] border border-[#2A344D]"
+      className="max-h-80 overflow-auto rounded-[8px] border border-[#E5E3DC] bg-white"
     />
   );
 }
@@ -197,7 +198,7 @@ export function ImprovementsTab() {
 
   if (error || !data) {
     return (
-      <div className="rounded-[10px] border border-[#2A344D] bg-[#121829] p-6 text-sm text-[#9AA6BF]">
+      <div className="rounded-[10px] border border-[#E5E3DC] bg-white p-6 text-sm text-[#525B65]">
         Recommendations are still being assembled.
       </div>
     );
@@ -209,12 +210,12 @@ export function ImprovementsTab() {
   return (
     <div className="space-y-4 pb-24">
       {/* Filters */}
-      <div className="flex flex-wrap items-center gap-3 rounded-[10px] border border-[#2A344D] bg-[#121829] p-3 text-xs">
+      <div className="flex flex-wrap items-center gap-3 rounded-[10px] border border-[#E5E3DC] bg-white p-3 text-xs shadow-[0_1px_2px_rgba(17,24,39,0.03)]">
         <select
           aria-label="Filter by severity"
           value={severityFilter}
           onChange={(e) => setSeverityFilter(e.target.value)}
-          className="h-8 rounded-[6px] border border-[#2A344D] bg-[#0B1020] px-2 text-[#E7ECF5]"
+          className="h-8 rounded-[6px] border border-[#D8D5CD] bg-white px-2.5 text-[#14171A] focus:border-[#0F766E] focus:outline-none"
         >
           <option value="">All severities</option>
           <option value="critical">Critical</option>
@@ -227,7 +228,7 @@ export function ImprovementsTab() {
           aria-label="Filter by category"
           value={categoryFilter}
           onChange={(e) => setCategoryFilter(e.target.value)}
-          className="h-8 rounded-[6px] border border-[#2A344D] bg-[#0B1020] px-2 text-[#E7ECF5]"
+          className="h-8 rounded-[6px] border border-[#D8D5CD] bg-white px-2.5 text-[#14171A] focus:border-[#0F766E] focus:outline-none"
         >
           <option value="">All categories</option>
           <option value="security">Security</option>
@@ -241,13 +242,13 @@ export function ImprovementsTab() {
           <option value="documentation">Documentation</option>
         </select>
 
-        <span className="ml-auto text-[#9AA6BF]">
+        <span className="ml-auto font-mono text-[11px] text-[#525B65]">
           Showing {data.items.length} prioritized item(s) · {data.rulesRun} static rules ran
         </span>
       </div>
 
       {data.items.length === 0 ? (
-        <div className="rounded-[10px] border border-[#2A344D] bg-[#121829] p-6 text-sm text-[#9AA6BF]">
+        <div className="rounded-[10px] border border-[#E5E3DC] bg-white p-6 text-sm text-[#525B65]">
           No findings from the {data.rulesRun} rules that ran. Absence of static findings does not
           mean the codebase has no defects.
         </div>
@@ -263,50 +264,52 @@ export function ImprovementsTab() {
                   setSelectedId(item.id);
                   setActionError(null);
                 }}
-                className={`w-full rounded-[10px] border p-3.5 text-left transition-colors ${
+                className={`w-full rounded-[10px] border p-3.5 text-left transition-colors cursor-pointer ${
                   selectedId === item.id
-                    ? 'border-[#4F8CFF] bg-[#1A2236]'
-                    : 'border-[#2A344D] bg-[#121829] hover:border-[#3b496b]'
+                    ? 'border-[#0F766E] bg-[#F0FDFA] shadow-[0_1px_3px_rgba(15,118,110,0.08)]'
+                    : 'border-[#E5E3DC] bg-white hover:border-[#CFCBC0]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
-                    <span className="font-mono text-[11px] text-[#9AA6BF]">
+                    <span className="font-mono text-[11px] text-[#707A84]">
                       #{item.priorityRank}
                     </span>
                     <SeverityBadge severity={item.severity} />
                   </div>
-                  <span className="rounded bg-[#0B1020] px-1.5 py-0.5 font-mono text-[10px] text-[#2DD4BF]">
+                  <span className="rounded-[5px] border border-[#E5E3DC] bg-white px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#0F766E]">
                     {item.state}
                   </span>
                 </div>
-                <div className="mt-2 text-xs font-semibold text-[#E7ECF5]">{item.title}</div>
-                <div className="mt-1 flex items-center justify-between text-[11px] text-[#9AA6BF]">
+                <div className="mt-2 text-xs font-semibold text-[#14171A]">{item.title}</div>
+                <div className="mt-1 flex items-center justify-between text-[11px] text-[#525B65]">
                   <span className="capitalize">{item.category.replace('_', ' ')}</span>
-                  <span className="truncate font-mono">{item.affectedFiles[0] ?? 'repo'}</span>
+                  <span className="truncate font-mono text-[#707A84]">
+                    {item.affectedFiles[0] ?? 'repo'}
+                  </span>
                 </div>
               </button>
             ))}
           </div>
 
           {/* Detail + Diff Proposal / Approval / Apply Workflow */}
-          <div className="min-w-0 rounded-[10px] border border-[#2A344D] bg-[#121829] p-5 space-y-5">
+          <div className="min-w-0 space-y-5 rounded-[10px] border border-[#E5E3DC] bg-white p-5 shadow-[0_1px_2px_rgba(17,24,39,0.03)]">
             {!activeRec ? (
-              <p className="text-xs text-[#9AA6BF]">Select a recommendation to inspect details.</p>
+              <p className="text-xs text-[#525B65]">Select a recommendation to inspect details.</p>
             ) : (
               <>
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#2A344D] pb-4">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#ECEAE2] pb-4">
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <SeverityBadge severity={activeRec.severity} />
-                      <span className="rounded border border-[#2A344D] bg-[#0B1020] px-2 py-0.5 font-mono text-xs text-[#2DD4BF]">
+                      <span className="rounded-[5px] border border-[#99F6E4] bg-[#F0FDFA] px-2 py-0.5 font-mono text-xs font-medium text-[#0F766E]">
                         State: {activeRec.state}
                       </span>
-                      <span className="text-xs capitalize text-[#9AA6BF]">
+                      <span className="text-xs capitalize text-[#525B65]">
                         {activeRec.category.replace('_', ' ')}
                       </span>
                     </div>
-                    <h2 className="text-base font-semibold text-[#E7ECF5]">{activeRec.title}</h2>
+                    <h2 className="text-base font-semibold text-[#14171A]">{activeRec.title}</h2>
                   </div>
 
                   <div className="flex items-center gap-2">
@@ -321,7 +324,7 @@ export function ImprovementsTab() {
                       }
                     >
                       <Bookmark
-                        className={`h-3.5 w-3.5 ${activeRec.saved ? 'fill-[#4F8CFF] text-[#4F8CFF]' : ''}`}
+                        className={`h-3.5 w-3.5 ${activeRec.saved ? 'fill-[#0F766E] text-[#0F766E]' : ''}`}
                       />
                       <span>{activeRec.saved ? 'Saved' : 'Save'}</span>
                     </Button>
@@ -344,30 +347,30 @@ export function ImprovementsTab() {
 
                 <div className="grid grid-cols-1 gap-4 text-xs sm:grid-cols-2">
                   <div>
-                    <h3 className="font-semibold text-[#E7ECF5]">Explanation</h3>
-                    <p className="mt-1 leading-relaxed text-[#9AA6BF]">{activeRec.explanation}</p>
+                    <h3 className="font-semibold text-[#14171A]">Explanation</h3>
+                    <p className="mt-1 leading-relaxed text-[#525B65]">{activeRec.explanation}</p>
                   </div>
                   <div>
-                    <h3 className="font-semibold text-[#E7ECF5]">Reason & Expected Benefit</h3>
-                    <p className="mt-1 leading-relaxed text-[#9AA6BF]">
+                    <h3 className="font-semibold text-[#14171A]">Reason &amp; Expected Benefit</h3>
+                    <p className="mt-1 leading-relaxed text-[#525B65]">
                       {activeRec.reason} {activeRec.expectedBenefit}
                     </p>
                   </div>
                   <div>
-                    <h3 className="font-semibold text-[#E7ECF5]">Implementation Approach</h3>
-                    <p className="mt-1 leading-relaxed text-[#9AA6BF]">
+                    <h3 className="font-semibold text-[#14171A]">Implementation Approach</h3>
+                    <p className="mt-1 leading-relaxed text-[#525B65]">
                       {activeRec.implementationApproach}
                     </p>
                   </div>
                   <div>
-                    <h3 className="font-semibold text-[#E7ECF5]">Verification Approach</h3>
-                    <p className="mt-1 leading-relaxed text-[#9AA6BF]">
+                    <h3 className="font-semibold text-[#14171A]">Verification Approach</h3>
+                    <p className="mt-1 leading-relaxed text-[#525B65]">
                       {activeRec.verificationApproach}
                     </p>
                   </div>
                 </div>
 
-                {/* Evidence & Cross-Links (AC-05) */}
+                {/* Evidence & Cross-Links */}
                 <div className="flex flex-wrap items-center gap-2">
                   {activeRec.evidenceIds.map((evId) => (
                     <Button
@@ -376,7 +379,7 @@ export function ImprovementsTab() {
                       size="sm"
                       onClick={() => openEvidence(analysisId!, evId)}
                     >
-                      <Eye className="h-3.5 w-3.5" />
+                      <Eye className="h-3.5 w-3.5 text-[#0F766E]" />
                       <span>View evidence ({evId})</span>
                     </Button>
                   ))}
@@ -403,16 +406,19 @@ export function ImprovementsTab() {
                 </div>
 
                 {actionError && (
-                  <p role="alert" className="text-xs text-[#F87171]">
+                  <p
+                    role="alert"
+                    className="rounded-[6px] border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B91C1C]"
+                  >
                     {actionError}
                   </p>
                 )}
 
-                {/* P1 Diff Proposal / Approval / Overlay Apply / Patch Download */}
-                <div className="space-y-3 rounded-[10px] border border-[#2A344D] bg-[#0B1020] p-4">
+                {/* Proposed Code Change / Approval / Overlay Apply / Patch Download */}
+                <div className="space-y-3 rounded-[10px] border border-[#E5E3DC] bg-[#FAF9F6] p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 text-xs font-semibold">
-                      <FileDiff className="h-4 w-4 text-[#4F8CFF]" />
+                    <div className="flex items-center gap-2 text-xs font-semibold text-[#14171A]">
+                      <FileDiff className="h-4 w-4 text-[#0F766E]" />
                       <span>Proposed Code Change (Isolated Overlay Only — Never Pushed)</span>
                     </div>
                     {(activeRec.state === 'Identified' || activeRec.state === 'Rejected') &&
@@ -432,9 +438,11 @@ export function ImprovementsTab() {
 
                   {change && (
                     <div className="space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#9AA6BF]">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#525B65]">
                         <span>{change.rationale}</span>
-                        <span className="font-mono">SHA-256: {change.diffHash.slice(0, 16)}</span>
+                        <span className="font-mono text-[#707A84]">
+                          SHA-256: {change.diffHash.slice(0, 16)}
+                        </span>
                       </div>
 
                       <div className="flex items-center gap-2">
@@ -461,7 +469,7 @@ export function ImprovementsTab() {
                           after={change.files[0].after}
                         />
                       ) : (
-                        <pre className="max-h-72 overflow-auto rounded-[6px] border border-[#2A344D] bg-[#121829] p-3 font-mono text-xs text-[#E7ECF5]">
+                        <pre className="max-h-72 overflow-auto rounded-[8px] border border-[#E5E3DC] bg-white p-3.5 font-mono text-xs text-[#14171A]">
                           {change.diff}
                         </pre>
                       )}
@@ -508,7 +516,7 @@ export function ImprovementsTab() {
                             disabled={applyMutation.isPending}
                           >
                             <Play className="h-3.5 w-3.5" />
-                            <span>Apply to Isolated Overlay & Syntax Check</span>
+                            <span>Apply to Isolated Overlay &amp; Syntax Check</span>
                           </Button>
                         )}
 
@@ -523,7 +531,7 @@ export function ImprovementsTab() {
                       </div>
 
                       {change.applyResult && (
-                        <div className="rounded-[6px] border border-[#2DD4BF]/40 bg-[#2DD4BF]/10 p-2.5 text-xs text-[#E7ECF5]">
+                        <div className="rounded-[7px] border border-[#99F6E4] bg-[#F0FDFA] p-2.5 text-xs text-[#0F766E]">
                           <strong>{change.applyResult.label}</strong> — Syntax check:{' '}
                           {change.applyResult.syntaxOk
                             ? 'Passed (0 diagnostics)'
@@ -533,13 +541,13 @@ export function ImprovementsTab() {
                     </div>
                   )}
 
-                  {/* Honest P2 Sandbox Availability Status (PRD 7.5 & D1) */}
-                  <div className="flex items-center gap-2 border-t border-[#2A344D] pt-2.5 text-[11px] text-[#9AA6BF]">
-                    <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#9AA6BF]" />
+                  {/* Honest P2 Sandbox Status */}
+                  <div className="flex items-center gap-2 border-t border-[#E5E3DC] pt-2.5 text-[11px] text-[#525B65]">
+                    <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#707A84]" />
                     <span>
-                      <strong>Tested / Verified:</strong> Unavailable in this deployment (P2
-                      isolated test sandbox disabled). Download the <code>.patch</code> file to test
-                      locally.
+                      <strong className="text-[#14171A]">Tested / Verified:</strong> Unavailable in
+                      this deployment (P2 isolated test sandbox disabled). Download the{' '}
+                      <code>.patch</code> file to test locally.
                     </span>
                   </div>
                 </div>
@@ -549,15 +557,15 @@ export function ImprovementsTab() {
         </div>
       )}
 
-      {/* Pinned Improvement Queue at Bottom (PRD 7.5) */}
+      {/* Pinned Improvement Queue at Bottom */}
       <section
         aria-label="Improvement queue"
-        className="fixed bottom-0 left-0 right-0 z-20 border-t border-[#2A344D] bg-[#121829] md:left-64"
+        className="fixed bottom-0 left-0 right-0 z-20 border-t border-[#E5E3DC] bg-white shadow-[0_-4px_16px_rgba(17,24,39,0.04)] md:left-64"
       >
         <button
           type="button"
           onClick={() => setQueueOpen((v) => !v)}
-          className="flex w-full items-center justify-between px-4 py-2 text-xs font-semibold text-[#E7ECF5]"
+          className="flex w-full items-center justify-between px-4 py-2 text-xs font-semibold text-[#14171A] cursor-pointer"
         >
           <span>
             Improvement Queue ({data.items.filter((i) => i.state !== 'Dismissed').length} active ·{' '}
@@ -566,21 +574,21 @@ export function ImprovementsTab() {
           {queueOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
         </button>
         {queueOpen && (
-          <div className="flex gap-2 overflow-x-auto border-t border-[#2A344D] px-4 py-2">
+          <div className="flex gap-2 overflow-x-auto border-t border-[#ECEAE2] bg-[#FAF9F6] px-4 py-2">
             {data.items.slice(0, 10).map((item) => (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => setSelectedId(item.id)}
-                className={`shrink-0 rounded-[6px] border px-2.5 py-1.5 text-left text-[11px] ${
+                className={`shrink-0 rounded-[6px] border px-2.5 py-1.5 text-left text-[11px] cursor-pointer ${
                   selectedId === item.id
-                    ? 'border-[#4F8CFF] bg-[#1A2236] text-[#E7ECF5]'
-                    : 'border-[#2A344D] bg-[#0B1020] text-[#9AA6BF]'
+                    ? 'border-[#0F766E] bg-[#F0FDFA] text-[#14171A]'
+                    : 'border-[#E5E3DC] bg-white text-[#525B65] hover:border-[#CFCBC0]'
                 }`}
               >
-                <span className="font-mono text-[#4F8CFF]">#{item.priorityRank}</span>{' '}
+                <span className="font-mono font-semibold text-[#0F766E]">#{item.priorityRank}</span>{' '}
                 <span>{item.title.slice(0, 36)}</span>{' '}
-                <span className="ml-1 rounded bg-[#121829] px-1 text-[10px] text-[#2DD4BF]">
+                <span className="ml-1 rounded bg-[#F3F2EC] px-1 text-[10px] text-[#525B65]">
                   {item.state}
                 </span>
               </button>

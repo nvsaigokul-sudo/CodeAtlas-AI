@@ -1,19 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import {
-  ArrowLeft,
-  CheckCircle2,
-  Compass,
-  Eye,
-  EyeOff,
-  Link2,
-  Loader2,
-  Trash2,
-} from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Eye, EyeOff, Link2, Loader2, Trash2 } from 'lucide-react';
 import { apiRequest, ApiClientError, bootstrapSession } from '@/lib/api';
 import { useWorkspaceStore } from '@/lib/store';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { BrandMark } from '@/components/shared/BrandMark';
 
 function AuthShell({
   title,
@@ -25,17 +17,15 @@ function AuthShell({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#0B1020] px-4 py-10 text-[#E7ECF5]">
-      <Link to="/" className="mb-6 flex items-center gap-2 text-sm font-semibold">
-        <span className="flex h-8 w-8 items-center justify-center rounded-[6px] border border-[#2A344D] bg-[#121829] text-[#4F8CFF]">
-          <Compass className="h-4 w-4" aria-hidden="true" />
-        </span>
-        <span>CodeAtlas AI</span>
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[#FAF9F6] px-4 py-12 text-[#14171A]">
+      <Link to="/" className="mb-7 flex items-center gap-2.5 text-sm font-semibold text-[#14171A]">
+        <BrandMark />
+        <span className="text-[15px]">CodeAtlas AI</span>
       </Link>
-      <main className="w-full max-w-md rounded-[10px] border border-[#2A344D] bg-[#121829] p-6">
-        <h1 className="text-xl font-semibold">{title}</h1>
-        <p className="mt-1 text-xs text-[#9AA6BF]">{subtitle}</p>
-        <div className="mt-5">{children}</div>
+      <main className="w-full max-w-md rounded-[12px] border border-[#E5E3DC] bg-white p-7 shadow-[0_8px_30px_rgba(17,24,39,0.05)]">
+        <h1 className="text-xl font-semibold tracking-[-0.02em] text-[#14171A]">{title}</h1>
+        <p className="mt-1.5 text-xs leading-relaxed text-[#525B65]">{subtitle}</p>
+        <div className="mt-6">{children}</div>
       </main>
     </div>
   );
@@ -178,7 +168,7 @@ function GoogleSignInBlock({
       const btnWidth = Math.max(220, Math.min(360, Math.floor(availableWidth)));
       btnRef.current.innerHTML = '';
       window.google.accounts.id.renderButton(btnRef.current, {
-        theme: 'filled_black',
+        theme: 'outline',
         size: 'large',
         text: buttonText,
         width: btnWidth,
@@ -197,8 +187,8 @@ function GoogleSignInBlock({
     <div className="space-y-2">
       <div ref={btnRef} className="flex min-h-[40px] justify-center" />
       {googleBusy && (
-        <p className="flex items-center justify-center gap-1.5 text-xs text-[#9AA6BF]">
-          <Loader2 className="h-3.5 w-3.5 animate-spin text-[#4F8CFF]" />
+        <p className="flex items-center justify-center gap-1.5 text-xs text-[#525B65]">
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0F766E]" />
           <span>Verifying Google account…</span>
         </p>
       )}
@@ -239,11 +229,11 @@ export function LoginPage() {
   return (
     <AuthShell
       title="Log in to CodeAtlas AI"
-      subtitle="Access your saved repository analyses and improvement plans."
+      subtitle="Access your saved repository analyses and prioritized improvement plans."
     >
       <form onSubmit={onSubmit} className="space-y-4">
         <div>
-          <label htmlFor="login-email" className="block text-xs font-medium text-[#E7ECF5]">
+          <label htmlFor="login-email" className="block text-xs font-medium text-[#14171A]">
             Email
           </label>
           <Input
@@ -253,20 +243,23 @@ export function LoginPage() {
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="mt-1"
+            className="mt-1.5"
           />
         </div>
 
         <div>
           <div className="flex items-center justify-between">
-            <label htmlFor="login-password" className="block text-xs font-medium text-[#E7ECF5]">
+            <label htmlFor="login-password" className="block text-xs font-medium text-[#14171A]">
               Password
             </label>
-            <Link to="/forgot-password" className="text-xs text-[#4F8CFF] hover:underline">
+            <Link
+              to="/forgot-password"
+              className="text-xs font-medium text-[#0F766E] hover:underline"
+            >
               Forgot password?
             </Link>
           </div>
-          <div className="relative mt-1">
+          <div className="relative mt-1.5">
             <Input
               id="login-password"
               type={showPw ? 'text' : 'password'}
@@ -280,45 +273,51 @@ export function LoginPage() {
               type="button"
               onClick={() => setShowPw((v) => !v)}
               aria-label={showPw ? 'Hide password' : 'Show password'}
-              className="absolute right-2.5 top-2.5 text-[#9AA6BF] hover:text-[#E7ECF5]"
+              className="absolute right-2.5 top-2.5 text-[#707A84] hover:text-[#14171A]"
             >
               {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
         </div>
 
-        <label className="flex items-center gap-2 text-xs text-[#9AA6BF]">
+        <label className="flex items-center gap-2 text-xs text-[#525B65]">
           <input
             type="checkbox"
             checked={remember}
             onChange={(e) => setRemember(e.target.checked)}
-            className="h-4 w-4 rounded border-[#2A344D] bg-[#0B1020] accent-[#4F8CFF]"
+            className="h-4 w-4 rounded border-[#D8D5CD] accent-[#0F766E]"
           />
           <span>Remember me for 30 days</span>
         </label>
 
         {error && (
-          <p role="alert" className="text-xs text-[#F87171]">
+          <p
+            role="alert"
+            className="rounded-[6px] border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B91C1C]"
+          >
             {error}
           </p>
         )}
 
-        <Button type="submit" variant="primary" className="w-full" disabled={busy}>
+        <Button type="submit" variant="primary" size="md" className="w-full" disabled={busy}>
           {busy ? 'Signing in…' : 'Log in'}
         </Button>
 
         {googleClientId && (
           <>
-            <div className="relative py-2 text-center text-xs text-[#9AA6BF]">
-              <span className="bg-[#121829] px-2">or</span>
+            <div className="relative py-2 text-center text-xs text-[#707A84]">
+              <div className="absolute inset-0 flex items-center" aria-hidden="true">
+                <div className="w-full border-t border-[#ECEAE2]" />
+              </div>
+              <span className="relative bg-white px-2.5">or</span>
             </div>
             <GoogleSignInBlock onError={setError} buttonText="signin_with" />
           </>
         )}
 
-        <p className="pt-2 text-center text-xs text-[#9AA6BF]">
+        <p className="pt-2 text-center text-xs text-[#525B65]">
           No account yet?{' '}
-          <Link to="/register" className="text-[#4F8CFF] hover:underline">
+          <Link to="/register" className="font-medium text-[#0F766E] hover:underline">
             Sign up
           </Link>
         </p>
@@ -370,12 +369,12 @@ export function RegisterPage() {
   return (
     <AuthShell
       title="Create a CodeAtlas AI account"
-      subtitle="Save your analyses across sessions and keep your improvement queue."
+      subtitle="Keep searchable analysis history across sessions and manage saved improvement queues."
     >
       {doneMsg ? (
         <div className="space-y-4">
-          <div className="flex items-start gap-2 rounded-[6px] border border-[#2DD4BF]/40 bg-[#2DD4BF]/10 p-3 text-xs text-[#E7ECF5]">
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#2DD4BF]" />
+          <div className="flex items-start gap-2 rounded-[8px] border border-[#99F6E4] bg-[#F0FDFA] p-3 text-xs text-[#0F766E]">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{doneMsg}</span>
           </div>
           <Button variant="primary" className="w-full" asChild>
@@ -385,7 +384,7 @@ export function RegisterPage() {
       ) : (
         <form onSubmit={onSubmit} className="space-y-3.5">
           <div>
-            <label htmlFor="reg-name" className="block text-xs font-medium">
+            <label htmlFor="reg-name" className="block text-xs font-medium text-[#14171A]">
               Full name
             </label>
             <Input
@@ -395,12 +394,12 @@ export function RegisterPage() {
               maxLength={80}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="mt-1"
+              className="mt-1.5"
             />
           </div>
 
           <div>
-            <label htmlFor="reg-email" className="block text-xs font-medium">
+            <label htmlFor="reg-email" className="block text-xs font-medium text-[#14171A]">
               Email
             </label>
             <Input
@@ -410,15 +409,15 @@ export function RegisterPage() {
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="mt-1"
+              className="mt-1.5"
             />
           </div>
 
           <div>
-            <label htmlFor="reg-password" className="block text-xs font-medium">
+            <label htmlFor="reg-password" className="block text-xs font-medium text-[#14171A]">
               Password (10–128 characters)
             </label>
-            <div className="relative mt-1">
+            <div className="relative mt-1.5">
               <Input
                 id="reg-password"
                 type={showPw ? 'text' : 'password'}
@@ -434,7 +433,7 @@ export function RegisterPage() {
                 type="button"
                 onClick={() => setShowPw((v) => !v)}
                 aria-label={showPw ? 'Hide password' : 'Show password'}
-                className="absolute right-2.5 top-2.5 text-[#9AA6BF] hover:text-[#E7ECF5]"
+                className="absolute right-2.5 top-2.5 text-[#707A84] hover:text-[#14171A]"
               >
                 {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -442,7 +441,7 @@ export function RegisterPage() {
           </div>
 
           <div>
-            <label htmlFor="reg-confirm" className="block text-xs font-medium">
+            <label htmlFor="reg-confirm" className="block text-xs font-medium text-[#14171A]">
               Confirm password
             </label>
             <Input
@@ -452,12 +451,15 @@ export function RegisterPage() {
               autoComplete="new-password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className="mt-1"
+              className="mt-1.5"
             />
           </div>
 
           {error && (
-            <p role="alert" className="text-xs text-[#F87171]">
+            <p
+              role="alert"
+              className="rounded-[6px] border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B91C1C]"
+            >
               {error}
             </p>
           )}
@@ -468,16 +470,19 @@ export function RegisterPage() {
 
           {googleClientId && (
             <>
-              <div className="relative py-2 text-center text-xs text-[#9AA6BF]">
-                <span className="bg-[#121829] px-2">or</span>
+              <div className="relative py-2 text-center text-xs text-[#707A84]">
+                <div className="absolute inset-0 flex items-center" aria-hidden="true">
+                  <div className="w-full border-t border-[#ECEAE2]" />
+                </div>
+                <span className="relative bg-white px-2.5">or</span>
               </div>
               <GoogleSignInBlock onError={setError} buttonText="signup_with" />
             </>
           )}
 
-          <p className="pt-2 text-center text-xs text-[#9AA6BF]">
+          <p className="pt-2 text-center text-xs text-[#525B65]">
             Already have an account?{' '}
-            <Link to="/login" className="text-[#4F8CFF] hover:underline">
+            <Link to="/login" className="font-medium text-[#0F766E] hover:underline">
               Log in
             </Link>
           </p>
@@ -513,7 +518,13 @@ export function VerifyEmailPage() {
   return (
     <AuthShell title="Email Verification" subtitle="Account verification status">
       <p
-        className={`text-sm ${status === 'error' ? 'text-[#F87171]' : status === 'ok' ? 'text-[#2DD4BF]' : 'text-[#9AA6BF]'}`}
+        className={`rounded-[8px] border p-3 text-xs ${
+          status === 'error'
+            ? 'border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]'
+            : status === 'ok'
+              ? 'border-[#99F6E4] bg-[#F0FDFA] text-[#0F766E]'
+              : 'border-[#E5E3DC] bg-[#F6F5F0] text-[#525B65]'
+        }`}
       >
         {message}
       </p>
@@ -558,7 +569,9 @@ export function ForgotPasswordPage() {
     >
       {done ? (
         <div className="space-y-4">
-          <p className="text-sm text-[#2DD4BF]">{done}</p>
+          <p className="rounded-[8px] border border-[#99F6E4] bg-[#F0FDFA] p-3 text-xs text-[#0F766E]">
+            {done}
+          </p>
           <Button variant="secondary" className="w-full" asChild>
             <Link to="/login">Back to Log in</Link>
           </Button>
@@ -566,7 +579,7 @@ export function ForgotPasswordPage() {
       ) : (
         <form onSubmit={onSubmit} className="space-y-4">
           <div>
-            <label htmlFor="forgot-email" className="block text-xs font-medium">
+            <label htmlFor="forgot-email" className="block text-xs font-medium text-[#14171A]">
               Email
             </label>
             <Input
@@ -576,20 +589,23 @@ export function ForgotPasswordPage() {
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="mt-1"
+              className="mt-1.5"
             />
           </div>
           {error && (
-            <p role="alert" className="text-xs text-[#F87171]">
+            <p
+              role="alert"
+              className="rounded-[6px] border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B91C1C]"
+            >
               {error}
             </p>
           )}
           <Button type="submit" variant="primary" className="w-full" disabled={busy}>
             {busy ? 'Sending…' : 'Send reset link'}
           </Button>
-          <p className="text-center text-xs text-[#9AA6BF]">
+          <p className="text-center text-xs text-[#525B65]">
             Remembered your password?{' '}
-            <Link to="/login" className="text-[#4F8CFF] hover:underline">
+            <Link to="/login" className="font-medium text-[#0F766E] hover:underline">
               Log in
             </Link>
           </p>
@@ -642,7 +658,9 @@ export function ResetPasswordPage() {
     <AuthShell title="Choose a new password" subtitle="All existing sessions will be signed out.">
       {done ? (
         <div className="space-y-4">
-          <p className="text-sm text-[#2DD4BF]">Password updated successfully.</p>
+          <p className="rounded-[8px] border border-[#99F6E4] bg-[#F0FDFA] p-3 text-xs text-[#0F766E]">
+            Password updated successfully.
+          </p>
           <Button variant="primary" className="w-full" asChild>
             <Link to="/login">Log in</Link>
           </Button>
@@ -650,10 +668,10 @@ export function ResetPasswordPage() {
       ) : (
         <form onSubmit={onSubmit} className="space-y-3.5">
           <div>
-            <label htmlFor="new-pw" className="block text-xs font-medium">
+            <label htmlFor="new-pw" className="block text-xs font-medium text-[#14171A]">
               New password (10–128 chars)
             </label>
-            <div className="relative mt-1">
+            <div className="relative mt-1.5">
               <Input
                 id="new-pw"
                 type={showPw ? 'text' : 'password'}
@@ -669,14 +687,14 @@ export function ResetPasswordPage() {
                 type="button"
                 onClick={() => setShowPw((v) => !v)}
                 aria-label={showPw ? 'Hide password' : 'Show password'}
-                className="absolute right-2.5 top-2.5 text-[#9AA6BF] hover:text-[#E7ECF5]"
+                className="absolute right-2.5 top-2.5 text-[#707A84] hover:text-[#14171A]"
               >
                 {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
           </div>
           <div>
-            <label htmlFor="confirm-pw" className="block text-xs font-medium">
+            <label htmlFor="confirm-pw" className="block text-xs font-medium text-[#14171A]">
               Confirm new password
             </label>
             <Input
@@ -686,11 +704,14 @@ export function ResetPasswordPage() {
               autoComplete="new-password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className="mt-1"
+              className="mt-1.5"
             />
           </div>
           {error && (
-            <p role="alert" className="text-xs text-[#F87171]">
+            <p
+              role="alert"
+              className="rounded-[6px] border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B91C1C]"
+            >
               {error}
             </p>
           )}
@@ -723,8 +744,8 @@ export function SettingsPage() {
   if (!sessionReady) {
     return (
       <AuthShell title="Settings" subtitle="Loading your session…">
-        <div className="flex items-center justify-center gap-2 py-4 text-xs text-[#9AA6BF]">
-          <Loader2 className="h-4 w-4 animate-spin text-[#4F8CFF]" />
+        <div className="flex items-center justify-center gap-2 py-4 text-xs text-[#525B65]">
+          <Loader2 className="h-4 w-4 animate-spin text-[#0F766E]" />
           <span>Checking account session…</span>
         </div>
       </AuthShell>
@@ -816,7 +837,7 @@ export function SettingsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0B1020] px-4 py-8 text-[#E7ECF5]">
+    <div className="min-h-screen bg-[#FAF9F6] px-4 py-10 text-[#14171A]">
       <div className="mx-auto max-w-2xl space-y-6">
         <div className="flex items-center justify-between">
           <Button variant="ghost" size="sm" asChild>
@@ -830,30 +851,34 @@ export function SettingsPage() {
           </Button>
         </div>
 
-        <section className="rounded-[10px] border border-[#2A344D] bg-[#121829] p-6">
-          <h1 className="text-xl font-semibold">Account Settings</h1>
-          <p className="mt-1 text-xs text-[#9AA6BF]">{session.user.email}</p>
+        <section className="rounded-[12px] border border-[#E5E3DC] bg-white p-6 shadow-[0_2px_8px_rgba(17,24,39,0.03)]">
+          <h1 className="text-xl font-semibold tracking-[-0.02em]">Account Settings</h1>
+          <p className="mt-1 font-mono text-xs text-[#525B65]">{session.user.email}</p>
 
-          <form onSubmit={saveProfile} className="mt-5 space-y-4">
+          <form onSubmit={saveProfile} className="mt-6 space-y-4">
             <div>
-              <label htmlFor="settings-name" className="block text-xs font-medium">
+              <label htmlFor="settings-name" className="block text-xs font-medium text-[#14171A]">
                 Display Name
               </label>
               <Input
                 id="settings-name"
                 value={name}
                 onChange={(e) => setEditedName(e.target.value)}
-                className="mt-1 max-w-sm"
+                className="mt-1.5 max-w-sm"
               />
             </div>
 
             <div className="flex flex-wrap items-center gap-3 text-xs">
-              <span className="text-[#9AA6BF]">Email status:</span>
+              <span className="text-[#525B65]">Email status:</span>
               {session.user.emailVerified ? (
-                <span className="text-[#2DD4BF]">Verified</span>
+                <span className="rounded-[5px] border border-[#99F6E4] bg-[#F0FDFA] px-2 py-0.5 font-medium text-[#0F766E]">
+                  Verified
+                </span>
               ) : (
                 <>
-                  <span className="text-[#FACC15]">Unverified (guest daily limits apply)</span>
+                  <span className="rounded-[5px] border border-[#FDE68A] bg-[#FEFCE8] px-2 py-0.5 font-medium text-[#A16207]">
+                    Unverified (guest daily limits apply)
+                  </span>
                   <Button
                     type="button"
                     size="sm"
@@ -867,10 +892,13 @@ export function SettingsPage() {
               )}
             </div>
 
-            {resendMsg && <p className="text-xs text-[#2DD4BF]">{resendMsg}</p>}
-            {saveMsg && <p className="text-xs text-[#2DD4BF]">{saveMsg}</p>}
+            {resendMsg && <p className="text-xs font-medium text-[#0F766E]">{resendMsg}</p>}
+            {saveMsg && <p className="text-xs font-medium text-[#0F766E]">{saveMsg}</p>}
             {error && (
-              <p role="alert" className="text-xs text-[#F87171]">
+              <p
+                role="alert"
+                className="rounded-[6px] border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B91C1C]"
+              >
                 {error}
               </p>
             )}
@@ -882,14 +910,14 @@ export function SettingsPage() {
         </section>
 
         {googleClientId && session.user.hasPassword && !session.user.hasGoogle && (
-          <section className="rounded-[10px] border border-[#2A344D] bg-[#121829] p-6 space-y-3">
+          <section className="space-y-3 rounded-[12px] border border-[#E5E3DC] bg-white p-6 shadow-[0_2px_8px_rgba(17,24,39,0.03)]">
             <h2 className="flex items-center gap-2 text-base font-semibold">
-              <Link2 className="h-4 w-4 text-[#4F8CFF]" />
+              <Link2 className="h-4 w-4 text-[#0F766E]" />
               <span>Link Google Account</span>
             </h2>
-            <p className="text-xs text-[#9AA6BF]">
+            <p className="text-xs text-[#525B65]">
               Enter your current password, then confirm with the Google account matching{' '}
-              <span className="font-mono text-[#E7ECF5]">{session.user.email}</span>.
+              <span className="font-mono text-[#14171A]">{session.user.email}</span>.
             </p>
             <Input
               type="password"
@@ -898,7 +926,7 @@ export function SettingsPage() {
               onChange={(e) => setLinkPassword(e.target.value)}
               className="max-w-sm"
             />
-            {linkMsg && <p className="text-xs text-[#2DD4BF]">{linkMsg}</p>}
+            {linkMsg && <p className="text-xs font-medium text-[#0F766E]">{linkMsg}</p>}
             <div className="max-w-sm pt-1">
               <GoogleSignInBlock
                 onError={setError}
@@ -909,12 +937,12 @@ export function SettingsPage() {
           </section>
         )}
 
-        <section className="rounded-[10px] border border-[#F87171]/40 bg-[#121829] p-6">
-          <h2 className="flex items-center gap-2 text-base font-semibold text-[#F87171]">
+        <section className="rounded-[12px] border border-[#FECACA] bg-white p-6 shadow-[0_2px_8px_rgba(17,24,39,0.03)]">
+          <h2 className="flex items-center gap-2 text-base font-semibold text-[#B91C1C]">
             <Trash2 className="h-4 w-4" />
             <span>Delete Account</span>
           </h2>
-          <p className="mt-1 text-xs text-[#9AA6BF]">
+          <p className="mt-1 text-xs text-[#525B65]">
             Permanently deletes your account, sessions, history, and all saved analyses. This cannot
             be undone.
           </p>
@@ -950,7 +978,7 @@ export function SettingsPage() {
                 </>
               ) : (
                 <div className="space-y-3">
-                  <p className="text-xs text-[#9AA6BF]">
+                  <p className="text-xs text-[#525B65]">
                     Re-authenticate with your Google account to confirm permanent deletion.
                   </p>
                   <div className="max-w-sm">

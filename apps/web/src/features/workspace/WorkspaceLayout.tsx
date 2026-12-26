@@ -6,7 +6,6 @@ import { motion } from 'motion/react';
 import {
   AlertCircle,
   CheckCircle2,
-  Compass,
   FileText,
   GitBranch,
   Loader2,
@@ -21,6 +20,7 @@ import { apiRequest } from '@/lib/api';
 import { useWorkspaceStore } from '@/lib/store';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { BrandMark } from '@/components/shared/BrandMark';
 import { HistorySidebar } from '@/features/history/HistorySidebar';
 import { EvidenceDialog } from '@/components/shared/EvidenceDialog';
 
@@ -97,7 +97,6 @@ export function WorkspaceLayout() {
     },
   });
 
-  // Subscribe to SSE live progress while queued or running (PRD 14.1, D6)
   const analysisStatus = analysis?.status;
   useEffect(() => {
     if (!analysisId) return;
@@ -159,7 +158,6 @@ export function WorkspaceLayout() {
     return () => es.close();
   }, [analysisId, analysisStatus, queryClient]);
 
-  // Ctrl/Cmd+K Command Menu shortcut (PRD Section 10 P1)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -230,40 +228,39 @@ export function WorkspaceLayout() {
   ];
 
   return (
-    <div className="flex min-h-screen bg-[#0B1020] text-[#E7ECF5]">
+    <div className="flex min-h-screen bg-[#FAF9F6] text-[#14171A]">
       <HistorySidebar />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Persistent Top Bar (PRD Section 9 & 10: repo, SHA, coverage always visible) */}
-        <header className="sticky top-0 z-30 border-b border-[#2A344D] bg-[#121829]">
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+        {/* Persistent Top Bar */}
+        <header className="sticky top-0 z-30 border-b border-[#E5E3DC] bg-white">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
             <div className="flex min-w-0 items-center gap-2.5">
               <Button
                 variant="ghost"
                 size="icon"
                 onClick={toggleSidebar}
                 aria-label="Toggle history sidebar"
-                className="h-8 w-8"
               >
                 <Menu className="h-4 w-4" />
               </Button>
-              <Link to="/" className="flex items-center gap-1.5 text-sm font-semibold">
-                <Compass className="h-4 w-4 text-[#4F8CFF]" aria-hidden="true" />
+              <Link to="/" className="flex items-center gap-2 text-sm font-semibold text-[#14171A]">
+                <BrandMark className="h-7 w-7" />
                 <span className="hidden sm:inline">CodeAtlas AI</span>
               </Link>
-              <span className="text-[#2A344D]">/</span>
+              <span className="text-[#D4D1C7]">/</span>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="truncate font-semibold text-[#E7ECF5]">
+                  <span className="truncate text-sm font-semibold text-[#14171A]">
                     {analysis?.repository?.fullName ?? 'Loading repository…'}
                   </span>
                   {analysis?.commitSha && (
-                    <span className="rounded-[6px] border border-[#2A344D] bg-[#0B1020] px-1.5 py-0.5 font-mono text-[11px] text-[#9AA6BF]">
+                    <span className="rounded-[5px] border border-[#E5E3DC] bg-[#F6F5F0] px-1.5 py-0.5 font-mono text-[11px] text-[#525B65]">
                       {analysis.commitSha.slice(0, 8)}
                     </span>
                   )}
                   {analysis?.coverage?.isPartialScope && (
-                    <span className="rounded-[6px] border border-[#FACC15]/40 bg-[#FACC15]/10 px-1.5 py-0.5 text-[11px] font-medium text-[#FACC15]">
+                    <span className="rounded-[5px] border border-[#FDE68A] bg-[#FEFCE8] px-1.5 py-0.5 text-[11px] font-medium text-[#A16207]">
                       Partial repository ({analysis.coverage.scopePath})
                     </span>
                   )}
@@ -275,7 +272,7 @@ export function WorkspaceLayout() {
               {analysis?.coverage && (
                 <span
                   title="Parsed, skipped, and failed file counts"
-                  className="hidden rounded-[6px] border border-[#2A344D] bg-[#0B1020] px-2 py-1 font-mono text-[11px] text-[#9AA6BF] lg:inline-flex"
+                  className="hidden rounded-[5px] border border-[#E5E3DC] bg-[#F6F5F0] px-2.5 py-1 font-mono text-[11px] text-[#525B65] lg:inline-flex"
                 >
                   {analysis.coverage.filesParsed ?? 0} parsed ·{' '}
                   {analysis.coverage.filesSkipped ?? 0} skipped ·{' '}
@@ -289,9 +286,9 @@ export function WorkspaceLayout() {
                 onClick={() => setCommandOpen(true)}
                 aria-label="Open command search"
               >
-                <Search className="h-3.5 w-3.5" />
+                <Search className="h-3.5 w-3.5 text-[#525B65]" />
                 <span className="hidden sm:inline">Search</span>
-                <kbd className="ml-1 hidden rounded border border-[#2A344D] bg-[#0B1020] px-1 text-[10px] text-[#9AA6BF] sm:inline">
+                <kbd className="ml-1 hidden rounded border border-[#E5E3DC] bg-[#F6F5F0] px-1 text-[10px] text-[#707A84] sm:inline">
                   Ctrl K
                 </kbd>
               </Button>
@@ -331,10 +328,10 @@ export function WorkspaceLayout() {
             </div>
           </div>
 
-          {/* Four Core Tabs */}
+          {/* Four Core Workspace Tabs */}
           <nav
             aria-label="Analysis views"
-            className="flex items-center gap-1 overflow-x-auto border-t border-[#2A344D] px-4"
+            className="flex items-center gap-1 overflow-x-auto border-t border-[#ECEAE2] px-4 sm:px-6"
           >
             {tabs.map((tab) => {
               const Icon = tab.icon;
@@ -343,17 +340,17 @@ export function WorkspaceLayout() {
                   key={tab.to}
                   to={`/a/${analysisId}/${tab.to}`}
                   className={({ isActive }) =>
-                    `inline-flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                    `inline-flex items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-xs font-medium whitespace-nowrap transition-colors ${
                       isActive
-                        ? 'border-[#4F8CFF] text-[#E7ECF5]'
-                        : 'border-transparent text-[#9AA6BF] hover:text-[#E7ECF5]'
+                        ? 'border-[#0F766E] text-[#0F766E]'
+                        : 'border-transparent text-[#525B65] hover:text-[#14171A]'
                     }`
                   }
                 >
                   <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{tab.label}</span>
                   {!tab.ready && isRunning && (
-                    <Loader2 className="h-3 w-3 animate-spin text-[#9AA6BF]" />
+                    <Loader2 className="h-3 w-3 animate-spin text-[#707A84]" />
                   )}
                 </NavLink>
               );
@@ -364,8 +361,8 @@ export function WorkspaceLayout() {
         {/* Main Workspace Body */}
         <main className="min-w-0 flex-1 p-4 sm:p-6">
           {isLoading && (
-            <div className="flex items-center gap-2 text-sm text-[#9AA6BF]">
-              <Loader2 className="h-4 w-4 animate-spin text-[#4F8CFF]" />
+            <div className="flex items-center gap-2 text-sm text-[#525B65]">
+              <Loader2 className="h-4 w-4 animate-spin text-[#0F766E]" />
               <span>Loading analysis workspace…</span>
             </div>
           )}
@@ -373,51 +370,51 @@ export function WorkspaceLayout() {
           {error && (
             <div
               role="alert"
-              className="rounded-[10px] border border-[#F87171]/40 bg-[#121829] p-5 text-sm text-[#F87171]"
+              className="rounded-[10px] border border-[#FECACA] bg-white p-5 text-sm shadow-[0_2px_8px_rgba(17,24,39,0.03)]"
             >
-              <p className="font-semibold">Analysis unavailable</p>
-              <p className="mt-1 text-xs text-[#9AA6BF]">
+              <p className="font-semibold text-[#B91C1C]">Analysis unavailable</p>
+              <p className="mt-1 text-xs text-[#525B65]">
                 This analysis may have expired (guest sessions expire after 24 hours) or does not
                 belong to your current session.
               </p>
               <Button variant="secondary" size="sm" className="mt-3" asChild>
-                <Link to="/">Analyze a new repository</Link>
+                <Link to="/">Analyse a new repository</Link>
               </Button>
             </div>
           )}
 
-          {/* Real Stage Progress (D6: stage names + real counts, NO fake percentage bar) */}
+          {/* Real Stage Progress */}
           {analysis && isRunning && (
             <section
               aria-label="Live analysis progress"
-              className="mb-6 rounded-[10px] border border-[#2A344D] bg-[#121829] p-5"
+              className="mb-6 rounded-[10px] border border-[#E5E3DC] bg-white p-5 shadow-[0_2px_8px_rgba(17,24,39,0.03)]"
             >
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold">Analysis in progress</h2>
-                <span className="font-mono text-xs uppercase text-[#4F8CFF]">
+                <h2 className="text-sm font-semibold text-[#14171A]">Analysis in progress</h2>
+                <span className="rounded-[5px] border border-[#99F6E4] bg-[#F0FDFA] px-2 py-0.5 font-mono text-[11px] font-medium uppercase text-[#0F766E]">
                   {analysis.status}
                 </span>
               </div>
-              <ol className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              <ol className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                 {stages.map((st) => (
                   <li
                     key={st.stage}
-                    className="flex items-start gap-2.5 rounded-[6px] border border-[#2A344D] bg-[#0B1020] p-2.5 text-xs"
+                    className="flex items-start gap-2.5 rounded-[7px] border border-[#E5E3DC] bg-[#FAF9F6] p-3 text-xs"
                   >
                     {st.status === 'done' ? (
-                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#2DD4BF]" />
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#0F766E]" />
                     ) : st.status === 'running' ? (
-                      <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-[#4F8CFF]" />
+                      <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-[#0F766E]" />
                     ) : st.status === 'failed' ? (
-                      <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#F87171]" />
+                      <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#B91C1C]" />
                     ) : (
-                      <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full border border-[#2A344D]" />
+                      <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full border border-[#CFCBC0]" />
                     )}
                     <div className="min-w-0">
-                      <div className="font-medium text-[#E7ECF5]">
+                      <div className="font-medium text-[#14171A]">
                         {STAGE_LABELS[st.stage] ?? st.stage}
                       </div>
-                      <div className="truncate text-[11px] text-[#9AA6BF]">
+                      <div className="truncate text-[11px] text-[#525B65]">
                         {st.message || st.status}
                         {st.total > 0 ? ` (${st.done}/${st.total})` : ''}
                       </div>
@@ -431,14 +428,14 @@ export function WorkspaceLayout() {
           {analysis?.status === 'failed' && (
             <div
               role="alert"
-              className="mb-6 flex items-start gap-3 rounded-[10px] border border-[#F87171]/40 bg-[#121829] p-4 text-xs"
+              className="mb-6 flex items-start gap-3 rounded-[10px] border border-[#FECACA] bg-[#FEF2F2] p-4 text-xs"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#F87171]" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#B91C1C]" />
               <div>
-                <div className="font-semibold text-[#F87171]">
+                <div className="font-semibold text-[#B91C1C]">
                   Analysis failed ({analysis.error?.code ?? 'ERROR'})
                 </div>
-                <p className="mt-1 text-[#9AA6BF]">
+                <p className="mt-1 text-[#7F1D1D]">
                   {analysis.error?.message ?? 'An error occurred during repository analysis.'}
                 </p>
               </div>
@@ -461,17 +458,17 @@ export function WorkspaceLayout() {
       {/* Global Evidence Modal */}
       <EvidenceDialog />
 
-      {/* Ctrl/Cmd+K Command Menu (PRD Section 10 P1) */}
+      {/* Ctrl/Cmd+K Command Menu */}
       <Dialog.Root open={commandOpen} onOpenChange={setCommandOpen}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/70" />
-          <Dialog.Content className="fixed left-1/2 top-24 z-50 w-[92vw] max-w-lg -translate-x-1/2 rounded-[10px] border border-[#2A344D] bg-[#121829] p-4 text-[#E7ECF5] shadow-xl">
+          <Dialog.Overlay className="fixed inset-0 z-50 bg-[#14171A]/35 backdrop-blur-[2px]" />
+          <Dialog.Content className="fixed left-1/2 top-24 z-50 w-[92vw] max-w-lg -translate-x-1/2 rounded-[10px] border border-[#E5E3DC] bg-white p-4 text-[#14171A] shadow-[0_20px_50px_rgba(17,24,39,0.14)]">
             <Dialog.Title className="sr-only">Search files and symbols</Dialog.Title>
             <Dialog.Description className="sr-only">
               Search indexed files, classes, functions, and routes in this analysis.
             </Dialog.Description>
             <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-[#9AA6BF]" />
+              <Search className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-[#707A84]" />
               <Input
                 value={cmdQuery}
                 onChange={(e) => setCmdQuery(e.target.value)}
@@ -479,7 +476,7 @@ export function WorkspaceLayout() {
                 className="pl-9"
               />
             </div>
-            <div className="mt-3 max-h-72 overflow-y-auto divide-y divide-[#2A344D]">
+            <div className="mt-3 max-h-72 divide-y divide-[#ECEAE2] overflow-y-auto">
               {(searchMatches?.items ?? []).map((m) => (
                 <button
                   key={m.key}
@@ -488,19 +485,19 @@ export function WorkspaceLayout() {
                     setCommandOpen(false);
                     navigate(`/a/${analysisId}/relations?node=${encodeURIComponent(m.key)}`);
                   }}
-                  className="flex w-full items-center justify-between gap-2 px-2 py-2 text-left text-xs hover:bg-[#1A2236]"
+                  className="flex w-full items-center justify-between gap-2 px-2.5 py-2 text-left text-xs hover:bg-[#F6F5F0]"
                 >
                   <div className="min-w-0">
-                    <div className="truncate font-mono text-[#E7ECF5]">{m.name}</div>
-                    <div className="truncate text-[11px] text-[#9AA6BF]">{m.path}</div>
+                    <div className="truncate font-mono font-medium text-[#14171A]">{m.name}</div>
+                    <div className="truncate text-[11px] text-[#707A84]">{m.path}</div>
                   </div>
-                  <span className="shrink-0 rounded border border-[#2A344D] px-1.5 py-0.5 text-[10px] uppercase text-[#9AA6BF]">
+                  <span className="shrink-0 rounded border border-[#E5E3DC] bg-[#FAF9F6] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[#525B65]">
                     {m.nodeKind}
                   </span>
                 </button>
               ))}
               {cmdQuery.trim().length > 0 && (searchMatches?.items ?? []).length === 0 && (
-                <p className="py-6 text-center text-xs text-[#9AA6BF]">No matching nodes found.</p>
+                <p className="py-6 text-center text-xs text-[#707A84]">No matching nodes found.</p>
               )}
             </div>
           </Dialog.Content>

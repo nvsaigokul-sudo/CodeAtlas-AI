@@ -34,15 +34,15 @@ export function EvidenceDialog() {
   return (
     <Dialog.Root open={Boolean(activeEvidence)} onOpenChange={(open) => !open && closeEvidence()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/70" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[92vw] max-w-2xl -translate-x-1/2 -translate-y-1/2 rounded-[10px] border border-[#2A344D] bg-[#121829] p-5 text-[#E7ECF5] shadow-xl">
-          <div className="flex items-start justify-between gap-4 border-b border-[#2A344D] pb-3">
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-[#14171A]/35 backdrop-blur-[2px]" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[92vw] max-w-2xl -translate-x-1/2 -translate-y-1/2 rounded-[10px] border border-[#E5E3DC] bg-white p-5 text-[#14171A] shadow-[0_20px_50px_rgba(17,24,39,0.14)]">
+          <div className="flex items-start justify-between gap-4 border-b border-[#E5E3DC] pb-3.5">
             <div>
-              <Dialog.Title className="flex items-center gap-2 text-base font-semibold">
-                <FileCode2 className="h-4 w-4 text-[#4F8CFF]" />
-                <span>Verified Evidence</span>
+              <Dialog.Title className="flex items-center gap-2 text-base font-semibold text-[#14171A]">
+                <FileCode2 className="h-4 w-4 text-[#0F766E]" />
+                <span>Verified Source Evidence</span>
               </Dialog.Title>
-              <Dialog.Description className="mt-0.5 text-xs text-[#9AA6BF]">
+              <Dialog.Description className="mt-0.5 text-xs text-[#525B65]">
                 Source excerpt and parser metadata at the pinned commit SHA (secrets redacted).
               </Dialog.Description>
             </div>
@@ -62,7 +62,7 @@ export function EvidenceDialog() {
             )}
 
             {error && (
-              <p className="rounded-[6px] border border-[#F87171]/40 bg-[#F87171]/10 p-3 text-sm text-[#F87171]">
+              <p className="rounded-[6px] border border-[#FECACA] bg-[#FEF2F2] p-3 text-sm text-[#B91C1C]">
                 Could not load evidence record.
               </p>
             )}
@@ -70,20 +70,20 @@ export function EvidenceDialog() {
             {data && (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="font-mono text-[#E7ECF5]">
+                  <div className="font-mono font-medium text-[#14171A]">
                     {data.path}:{data.startLine}-{data.endLine}
                   </div>
-                  <span className="rounded-[6px] border border-[#2A344D] bg-[#1A2236] px-2 py-0.5 uppercase text-[#9AA6BF]">
+                  <span className="rounded-[5px] border border-[#E5E3DC] bg-[#F3F2EC] px-2 py-0.5 font-mono text-[11px] uppercase text-[#525B65]">
                     {data.type} · {data.id}
                   </span>
                 </div>
 
-                <pre className="max-h-72 overflow-auto rounded-[6px] border border-[#2A344D] bg-[#0B1020] p-3 font-mono text-xs leading-relaxed text-[#E7ECF5] whitespace-pre-wrap break-words">
+                <pre className="max-h-72 overflow-auto rounded-[8px] border border-[#E5E3DC] bg-[#F6F5F0] p-3.5 font-mono text-xs leading-relaxed text-[#14171A] whitespace-pre-wrap break-words">
                   {data.excerpt}
                 </pre>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <span className="font-mono text-[11px] text-[#9AA6BF]">
+                  <span className="font-mono text-[11px] text-[#707A84]">
                     SHA-256: {data.contentHash.slice(0, 16)}
                   </span>
                   {data.permalink && (
@@ -91,7 +91,7 @@ export function EvidenceDialog() {
                       href={data.permalink}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[#4F8CFF] hover:underline"
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0F766E] hover:underline"
                     >
                       <span>Open on GitHub</span>
                       <ExternalLink className="h-3.5 w-3.5" />

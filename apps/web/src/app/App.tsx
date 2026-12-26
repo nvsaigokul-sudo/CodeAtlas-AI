@@ -67,7 +67,7 @@ function SessionInitializer() {
 
 function RouteFallback() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#0B1020] text-sm text-[#9AA6BF]">
+    <div className="flex min-h-screen items-center justify-center bg-[#FAF9F6] text-sm text-[#525B65]">
       Loading workspace…
     </div>
   );
