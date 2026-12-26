@@ -1,26 +1,75 @@
 import mongoose from 'mongoose';
-import { loadEnv } from './config/env.js';
+import { getAllowedOrigins, loadEnv } from './config/env.js';
 import { logger } from './config/logger.js';
 import { ensureAllIndexes } from './models/index.js';
 import { createApp } from './app.js';
 import { startInProcessWorker, stopInProcessWorker } from './jobs/queue.js';
 
+async function connectMongoWithRetry(uri: string, maxAttempts = 3): Promise<void> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      await mongoose.connect(uri, {
+        maxPoolSize: 20,
+        serverSelectionTimeoutMS: 10_000,
+        socketTimeoutMS: 45_000,
+        heartbeatFrequencyMS: 10_000,
+        family: 4,
+      });
+      return;
+    } catch (err) {
+      lastError = err;
+      const errName = err instanceof Error ? err.name : 'MongoError';
+      const errMsg = err instanceof Error ? err.message : String(err);
+      logger.warn({ attempt, maxAttempts, errName, errMsg }, 'MongoDB connection attempt failed');
+      if (attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 2000 * attempt));
+      }
+    }
+  }
+  throw lastError;
+}
+
 async function main() {
   const env = loadEnv();
 
-  await mongoose.connect(env.MONGODB_URI, {
-    maxPoolSize: 20,
-    serverSelectionTimeoutMS: 10_000,
+  mongoose.connection.on('disconnected', () => {
+    logger.warn('MongoDB connection lost; waiting for driver reconnect');
   });
+  mongoose.connection.on('reconnected', () => {
+    logger.info('MongoDB connection restored');
+  });
+  mongoose.connection.on('error', (err) => {
+    logger.error({ errName: err?.name, errMsg: err?.message }, 'MongoDB runtime connection error');
+  });
+
+  await connectMongoWithRetry(env.MONGODB_URI);
   logger.info('Connected to MongoDB');
 
   await ensureAllIndexes();
   logger.info('Database indexes verified');
 
+  const allowedOrigins = Array.from(getAllowedOrigins(env));
+  if (env.NODE_ENV === 'production' && env.APP_ORIGIN.includes('localhost')) {
+    logger.warn(
+      { appOrigin: env.APP_ORIGIN, allowedOrigins },
+      'APP_ORIGIN is set to localhost in production; configure APP_ORIGIN to your public HTTPS URL',
+    );
+  }
+
   const app = createApp();
   const server = app.listen(env.PORT, '0.0.0.0', () => {
     logger.info(
-      { port: env.PORT, host: '0.0.0.0', env: env.NODE_ENV },
+      {
+        port: env.PORT,
+        host: '0.0.0.0',
+        env: env.NODE_ENV,
+        appOrigin: env.APP_ORIGIN,
+        allowedOrigins,
+        googleOAuthConfigured: Boolean(env.GOOGLE_CLIENT_ID),
+        githubTokenConfigured: Boolean(env.GITHUB_TOKEN),
+        aiProvider: env.AI_PROVIDER,
+      },
       'CodeAtlas AI API listening',
     );
   });

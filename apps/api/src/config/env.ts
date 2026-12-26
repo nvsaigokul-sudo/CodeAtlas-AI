@@ -4,20 +4,62 @@ import { z } from 'zod';
 dotenv.config({ path: '../../.env' });
 dotenv.config();
 
+function normalizeOriginValue(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  return new URL(trimmed).origin;
+}
+
+const OptionalOriginSchema = z
+  .string()
+  .optional()
+  .default('')
+  .transform((v) => v.trim())
+  .refine(
+    (v) =>
+      v === '' ||
+      (() => {
+        try {
+          new URL(v);
+          return true;
+        } catch {
+          return false;
+        }
+      })(),
+    {
+      message: 'Must be a valid URL',
+    },
+  )
+  .transform((v) => (v ? normalizeOriginValue(v) : ''));
+
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
-  APP_ORIGIN: z.string().url().default('http://localhost:5173'),
+  APP_ORIGIN: OptionalOriginSchema,
+  RENDER_EXTERNAL_URL: OptionalOriginSchema,
+  ALLOWED_ORIGINS: z.string().optional().default(''),
   MONGODB_URI: z.string().min(1, 'MONGODB_URI is required'),
   SESSION_SECRET: z.string().min(16, 'SESSION_SECRET must be at least 16 characters'),
-  GOOGLE_CLIENT_ID: z.string().default(''),
-  GITHUB_TOKEN: z.string().default(''),
+  GOOGLE_CLIENT_ID: z
+    .string()
+    .default('')
+    .transform((v) => v.trim()),
+  GITHUB_TOKEN: z
+    .string()
+    .default('')
+    .transform((v) => v.trim()),
   AI_PROVIDER: z.enum(['gemini', 'null', 'fake']).default('null'),
-  AI_API_KEY: z.string().default(''),
+  AI_API_KEY: z
+    .string()
+    .default('')
+    .transform((v) => v.trim()),
   AI_MODEL: z.string().default('gemini-3.8-flash'),
   AI_MAX_RPM: z.coerce.number().int().min(1).max(120).default(10),
   EMAIL_PROVIDER: z.enum(['resend', 'brevo', 'console']).default('console'),
-  EMAIL_API_KEY: z.string().default(''),
+  EMAIL_API_KEY: z
+    .string()
+    .default('')
+    .transform((v) => v.trim()),
   EMAIL_FROM: z.string().default('noreply@codeatlas.local'),
   STORAGE_BUDGET_MB: z.coerce.number().int().min(50).default(450),
   ENABLE_TEST_SANDBOX: z
@@ -30,9 +72,36 @@ const EnvSchema = z.object({
   REGISTERED_DAILY_LIMIT: z.coerce.number().int().min(1).default(10),
 });
 
-export type AppEnv = z.infer<typeof EnvSchema>;
+export type AppEnv = Omit<z.infer<typeof EnvSchema>, 'APP_ORIGIN'> & {
+  APP_ORIGIN: string;
+};
 
 let cachedEnv: AppEnv | null = null;
+
+export function getAllowedOrigins(env: AppEnv): Set<string> {
+  const allowed = new Set<string>([env.APP_ORIGIN]);
+  if (env.RENDER_EXTERNAL_URL) {
+    allowed.add(env.RENDER_EXTERNAL_URL);
+  }
+  if (env.ALLOWED_ORIGINS) {
+    for (const part of env.ALLOWED_ORIGINS.split(',')) {
+      const trimmed = part.trim();
+      if (!trimmed) continue;
+      try {
+        allowed.add(new URL(trimmed).origin);
+      } catch {
+        // Ignore malformed entries
+      }
+    }
+  }
+  if (env.NODE_ENV !== 'production') {
+    allowed.add(`http://localhost:${env.PORT}`);
+    allowed.add(`http://127.0.0.1:${env.PORT}`);
+    allowed.add('http://localhost:5173');
+    allowed.add('http://127.0.0.1:5173');
+  }
+  return allowed;
+}
 
 export function loadEnv(overrides?: Partial<Record<string, string>>): AppEnv {
   const raw = { ...process.env, ...(overrides ?? {}) };
@@ -44,8 +113,13 @@ export function loadEnv(overrides?: Partial<Record<string, string>>): AppEnv {
   if (parsed.data.NODE_ENV === 'production' && parsed.data.AI_PROVIDER === 'fake') {
     throw new Error('AI_PROVIDER=fake is forbidden in production.');
   }
-  cachedEnv = parsed.data;
-  return parsed.data;
+  const resolvedAppOrigin =
+    parsed.data.APP_ORIGIN || parsed.data.RENDER_EXTERNAL_URL || 'http://localhost:5173';
+  cachedEnv = {
+    ...parsed.data,
+    APP_ORIGIN: resolvedAppOrigin,
+  };
+  return cachedEnv;
 }
 
 export function getEnv(): AppEnv {

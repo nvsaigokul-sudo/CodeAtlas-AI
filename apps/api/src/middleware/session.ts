@@ -1,7 +1,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import mongoose from 'mongoose';
 import { AppError, ERROR_CODES } from '@codeatlas/shared';
-import { getEnv } from '../config/env.js';
+import { getAllowedOrigins, getEnv } from '../config/env.js';
 import { AnalysisModel, SessionModel, UserModel, type AnalysisDoc } from '../models/index.js';
 import { generateRandomToken, sha256Hex, timingSafeEqualHex } from '../auth/tokens.js';
 
@@ -153,12 +153,21 @@ export function requireOriginCheck(req: Request, _res: Response, next: NextFunct
   const env = getEnv();
   const origin = req.headers.origin;
   if (origin) {
-    const allowed = new Set([
-      env.APP_ORIGIN,
-      `http://localhost:${env.PORT}`,
-      `http://127.0.0.1:${env.PORT}`,
-    ]);
-    if (!allowed.has(origin)) {
+    let normalizedOrigin = '';
+    try {
+      normalizedOrigin = new URL(origin).origin;
+    } catch {
+      next(
+        new AppError(
+          ERROR_CODES.CSRF_FAILED,
+          'Origin header does not match allowed application origin.',
+        ),
+      );
+      return;
+    }
+
+    const allowed = getAllowedOrigins(env);
+    if (!allowed.has(normalizedOrigin)) {
       next(
         new AppError(
           ERROR_CODES.CSRF_FAILED,

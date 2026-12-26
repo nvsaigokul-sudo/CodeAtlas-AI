@@ -373,4 +373,81 @@ describe('CodeAtlas AI — Full API, Auth, Ownership, Pipeline, PDF & Patch Work
     await guest.agent.delete(`/api/v1/history/${aid}`).set('X-CSRF-Token', userCsrf).expect(204);
     await guest.agent.get(`/api/v1/analyses/${aid}`).expect(404);
   });
+
+  it('normalizes APP_ORIGIN/RENDER_EXTERNAL_URL for CSRF checks, blocks foreign origins, and exposes runtime Google OAuth config', async () => {
+    // Configure trailing-slash APP_ORIGIN, RENDER_EXTERNAL_URL, and runtime GOOGLE_CLIENT_ID
+    loadEnv({
+      NODE_ENV: 'test',
+      PORT: '4099',
+      MONGODB_URI: mongod.getUri(),
+      SESSION_SECRET: 'test-session-secret-at-least-32-chars-long',
+      APP_ORIGIN: 'https://codeatlas-ai-j76j.onrender.com/',
+      RENDER_EXTERNAL_URL: 'https://codeatlas-ai-j76j.onrender.com',
+      GOOGLE_CLIENT_ID: '1234567890-test.apps.googleusercontent.com',
+      AI_PROVIDER: 'null',
+      EMAIL_PROVIDER: 'console',
+    });
+
+    try {
+      // Public runtime auth config returns Google Client ID without needing build-time VITE_ var
+      const cfgRes = await request(app).get('/api/v1/auth/config').expect(200);
+      expect(cfgRes.body.googleClientId).toBe('1234567890-test.apps.googleusercontent.com');
+
+      // Same-origin POST /sessions/guest with normalized Render origin succeeds
+      const sameOriginGuest = await request(app)
+        .post('/api/v1/sessions/guest')
+        .set('Origin', 'https://codeatlas-ai-j76j.onrender.com')
+        .expect(201);
+      expect(sameOriginGuest.body.csrfToken).toBeTruthy();
+      expect(sameOriginGuest.body.googleClientId).toBe(
+        '1234567890-test.apps.googleusercontent.com',
+      );
+
+      // Foreign cross-origin POST /sessions/guest MUST still be blocked with 403 CSRF_FAILED
+      const evilOriginRes = await request(app)
+        .post('/api/v1/sessions/guest')
+        .set('Origin', 'https://evil-attacker.example.com')
+        .expect(403);
+      expect(evilOriginRes.body.error.code).toBe('CSRF_FAILED');
+
+      // New Google OAuth user login + session persistence + logout
+      setGoogleVerifierForTests(async () => ({
+        sub: 'google-sub-fresh-999',
+        email: 'fresh.google@example.com',
+        emailVerified: true,
+        name: 'Fresh Google User',
+      }));
+      const gGuest = await bootstrapGuest();
+      const gLogin = await gGuest.agent
+        .post('/api/v1/auth/google')
+        .set('Origin', 'https://codeatlas-ai-j76j.onrender.com')
+        .set('X-CSRF-Token', gGuest.csrfToken)
+        .send({ credential: 'g'.repeat(40), nonce: gGuest.googleNonce })
+        .expect(200);
+      expect(gLogin.body.hasGoogle).toBe(true);
+      expect(gLogin.body.emailVerified).toBe(true);
+
+      const gCurrent = await gGuest.agent.get('/api/v1/sessions/current').expect(200);
+      expect(gCurrent.body.kind).toBe('user');
+      expect(gCurrent.body.user.email).toBe('fresh.google@example.com');
+
+      await gGuest.agent
+        .post('/api/v1/auth/logout')
+        .set('Origin', 'https://codeatlas-ai-j76j.onrender.com')
+        .set('X-CSRF-Token', gCurrent.body.csrfToken)
+        .expect(204);
+      await gGuest.agent.get('/api/v1/sessions/current').expect(401);
+    } finally {
+      loadEnv({
+        NODE_ENV: 'test',
+        PORT: '4099',
+        APP_ORIGIN: 'http://localhost:5173',
+        MONGODB_URI: mongod.getUri(),
+        SESSION_SECRET: 'test-session-secret-at-least-32-chars-long',
+        AI_PROVIDER: 'null',
+        EMAIL_PROVIDER: 'console',
+        ENABLE_TEST_SANDBOX: 'false',
+      });
+    }
+  });
 });

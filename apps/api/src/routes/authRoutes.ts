@@ -110,6 +110,15 @@ async function transferGuestAnalysesToUser(
 export function createAuthRouter(): Router {
   const router = Router();
 
+  // GET /auth/config (public non-secret runtime auth capabilities — eliminates Docker build-arg drift)
+  router.get('/auth/config', (_req, res) => {
+    const env = getEnv();
+    res.json({
+      googleClientId: env.GOOGLE_CLIENT_ID || null,
+      emailDeliveryConfigured: env.EMAIL_PROVIDER !== 'console' && Boolean(env.EMAIL_API_KEY),
+    });
+  });
+
   // POST /sessions/guest
   router.post('/sessions/guest', async (_req, res, next) => {
     try {
@@ -122,6 +131,7 @@ export function createAuthRouter(): Router {
         expiresAt: created.expiresAt.toISOString(),
         csrfToken: created.csrfToken,
         googleNonce: created.googleNonce,
+        googleClientId: getEnv().GOOGLE_CLIENT_ID || null,
       });
     } catch (err) {
       next(err);
@@ -159,6 +169,7 @@ export function createAuthRouter(): Router {
         expiresAt: req.sessionData.expiresAt.toISOString(),
         csrfToken: newCsrf,
         googleNonce,
+        googleClientId: getEnv().GOOGLE_CLIENT_ID || null,
       });
     } catch (err) {
       next(err);

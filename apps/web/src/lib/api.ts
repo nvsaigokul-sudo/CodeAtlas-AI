@@ -34,10 +34,49 @@ export interface SessionState {
   expiresAt: string;
   csrfToken: string;
   googleNonce?: string;
+  googleClientId?: string | null;
+}
+
+export interface AuthRuntimeConfig {
+  googleClientId: string | null;
+  emailDeliveryConfigured: boolean;
 }
 
 let currentCsrfToken = '';
 let bootstrapPromise: Promise<SessionState> | null = null;
+
+async function parseErrorResponse(res: Response, fallbackMessage: string): Promise<ApiClientError> {
+  const text = await res.text();
+  let json: unknown = null;
+  if (text) {
+    try {
+      json = JSON.parse(text);
+    } catch {
+      json = null;
+    }
+  }
+  const errObj = (json as { error?: ApiErrorShape } | null)?.error ?? {
+    code: 'INTERNAL',
+    message: fallbackMessage,
+    details: [],
+    requestId: '',
+  };
+  return new ApiClientError(res.status, errObj);
+}
+
+export async function fetchAuthConfig(): Promise<AuthRuntimeConfig> {
+  const res = await fetch('/api/v1/auth/config', {
+    method: 'GET',
+    credentials: 'include',
+  });
+  if (!res.ok) {
+    return {
+      googleClientId: (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) || null,
+      emailDeliveryConfigured: false,
+    };
+  }
+  return (await res.json()) as AuthRuntimeConfig;
+}
 
 export function setCsrfToken(token: string) {
   currentCsrfToken = token;
@@ -69,13 +108,14 @@ export async function bootstrapSession(forceRefresh = false): Promise<SessionSta
     });
 
     if (!guestRes.ok) {
-      throw new Error('Could not initialize guest session.');
+      throw await parseErrorResponse(guestRes, 'Could not initialize guest session.');
     }
 
     const guestData = (await guestRes.json()) as {
       expiresAt: string;
       csrfToken: string;
       googleNonce?: string;
+      googleClientId?: string | null;
     };
     currentCsrfToken = guestData.csrfToken;
     return {
@@ -83,6 +123,7 @@ export async function bootstrapSession(forceRefresh = false): Promise<SessionSta
       expiresAt: guestData.expiresAt,
       csrfToken: guestData.csrfToken,
       googleNonce: guestData.googleNonce,
+      googleClientId: guestData.googleClientId ?? null,
     };
   })();
 
@@ -101,6 +142,7 @@ export async function apiRequest<T>(
     headers?: Record<string, string>;
     skipBootstrap?: boolean;
   } = {},
+  _csrfRetried = false,
 ): Promise<T> {
   const method = options.method ?? 'GET';
   if (!options.skipBootstrap && !currentCsrfToken) {
@@ -124,6 +166,23 @@ export async function apiRequest<T>(
     return undefined as T;
   }
 
+  if (!res.ok) {
+    const apiErr = await parseErrorResponse(res, `Request failed with status ${res.status}`);
+    // Recover once if synchronizer CSRF token rotated in another tab (never retry Origin rejections)
+    if (
+      !_csrfRetried &&
+      !options.skipBootstrap &&
+      method !== 'GET' &&
+      apiErr.status === 403 &&
+      apiErr.code === 'CSRF_FAILED' &&
+      apiErr.message.includes('X-CSRF-Token')
+    ) {
+      await bootstrapSession(true);
+      return apiRequest<T>(path, options, true);
+    }
+    throw apiErr;
+  }
+
   const text = await res.text();
   let json: unknown = null;
   if (text) {
@@ -132,16 +191,6 @@ export async function apiRequest<T>(
     } catch {
       json = null;
     }
-  }
-
-  if (!res.ok) {
-    const errObj = (json as { error?: ApiErrorShape } | null)?.error ?? {
-      code: 'INTERNAL',
-      message: `Request failed with status ${res.status}`,
-      details: [],
-      requestId: '',
-    };
-    throw new ApiClientError(res.status, errObj);
   }
 
   if (

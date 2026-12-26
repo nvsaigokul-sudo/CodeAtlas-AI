@@ -28,6 +28,13 @@ export default defineConfig({
       },
     },
   },
+  worker: {
+    rollupOptions: {
+      output: {
+        name: 'elkWorker',
+      },
+    },
+  },
   build: {
     rollupOptions: {
       output: {

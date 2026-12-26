@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'motion/react';
-import { bootstrapSession } from '@/lib/api';
+import { bootstrapSession, fetchAuthConfig } from '@/lib/api';
 import { useWorkspaceStore } from '@/lib/store';
 import { LandingPage } from '@/features/landing/LandingPage';
 import {
@@ -42,11 +42,26 @@ const queryClient = new QueryClient({
 
 function SessionInitializer() {
   const setSession = useWorkspaceStore((s) => s.setSession);
+  const setSessionReady = useWorkspaceStore((s) => s.setSessionReady);
+  const setGoogleClientId = useWorkspaceStore((s) => s.setGoogleClientId);
+
   useEffect(() => {
     bootstrapSession()
-      .then(setSession)
-      .catch(() => {});
-  }, [setSession]);
+      .then((sess) => {
+        setSession(sess);
+        if (sess.googleClientId) {
+          setGoogleClientId(sess.googleClientId);
+        }
+      })
+      .catch(() => {
+        setSessionReady(true);
+        fetchAuthConfig()
+          .then((cfg) => {
+            if (cfg.googleClientId) setGoogleClientId(cfg.googleClientId);
+          })
+          .catch(() => {});
+      });
+  }, [setSession, setSessionReady, setGoogleClientId]);
   return null;
 }
 

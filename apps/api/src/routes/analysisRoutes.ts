@@ -425,18 +425,24 @@ export function createAnalysisRouter(): Router {
       }
 
       const unsubscribe = analysisEvents.subscribe(analysis._id.toString(), (evt) => {
+        if (res.writableEnded) return;
         res.write(`id: ${evt.seq}\nevent: progress\ndata: ${JSON.stringify(evt)}\n\n`);
         if (
           evt.analysisStatus &&
           ['succeeded', 'partial', 'failed', 'cancelled'].includes(evt.analysisStatus)
         ) {
           res.write(`event: complete\ndata: ${JSON.stringify({ status: evt.analysisStatus })}\n\n`);
+          clearInterval(keepAlive);
           unsubscribe();
           res.end();
         }
       });
 
       const keepAlive = setInterval(() => {
+        if (res.writableEnded) {
+          clearInterval(keepAlive);
+          return;
+        }
         res.write(': keepalive\n\n');
       }, 15_000);
 
