@@ -21,6 +21,22 @@ export class ApiClientError extends Error {
   }
 }
 
+export function formatApiError(err: unknown, fallback: string): string {
+  if (err instanceof ApiClientError) {
+    if (err.code === 'VALIDATION_FAILED' && err.details.length > 0) {
+      return err.details.map((d) => d.message).join(' ');
+    }
+    return err.message || fallback;
+  }
+  if (err instanceof TypeError) {
+    return 'Unable to reach the server. Please check your connection and try again.';
+  }
+  if (err instanceof Error && err.message) {
+    return err.message;
+  }
+  return fallback;
+}
+
 export interface SessionState {
   kind: 'guest' | 'user';
   user?: {

@@ -8,7 +8,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AppError, ERROR_CODES } from '@codeatlas/shared';
 import { loadEnv, resetEnvCache } from '../../apps/api/src/config/env.js';
 import { createApp } from '../../apps/api/src/app.js';
-import { ensureAllIndexes, SessionModel } from '../../apps/api/src/models/index.js';
+import { ensureAllIndexes, SessionModel, UserModel } from '../../apps/api/src/models/index.js';
+import { verifyPassword } from '../../apps/api/src/auth/password.js';
 import { setGitHubClientForTests, type GitHubClient } from '../../apps/api/src/github/client.js';
 import { setGoogleVerifierForTests } from '../../apps/api/src/auth/google.js';
 import { claimAndRunNextJob } from '../../apps/api/src/jobs/queue.js';
@@ -292,7 +293,7 @@ describe('CodeAtlas AI — Full API, Auth, Ownership, Pipeline, PDF & Patch Work
       .send({ url: 'https://github.com/acme/express-react' })
       .expect(202);
 
-    // Register (Test #15)
+    // Register (Test #15) — creates user in MongoDB, transfers guest analysis, establishes authenticated session
     const reg1 = await guest.agent
       .post('/api/v1/auth/register')
       .set('X-CSRF-Token', guest.csrfToken)
@@ -302,34 +303,38 @@ describe('CodeAtlas AI — Full API, Auth, Ownership, Pipeline, PDF & Patch Work
         password: 'StrongPassword123!',
         confirmPassword: 'StrongPassword123!',
       })
-      .expect(202);
+      .expect(201);
+    expect(reg1.body.transferredAnalyses).toBe(1);
+    expect(reg1.body.csrfToken).toBeTruthy();
+    const regCsrf = reg1.body.csrfToken as string;
 
-    // Duplicate registration returns identical 202 (no account enumeration)
-    const reg2 = await guest.agent
+    // Duplicate registration is rejected safely with 409 EMAIL_ALREADY_REGISTERED
+    const dupGuest = await bootstrapGuest();
+    const reg2 = await dupGuest.agent
       .post('/api/v1/auth/register')
-      .set('X-CSRF-Token', guest.csrfToken)
+      .set('X-CSRF-Token', dupGuest.csrfToken)
       .send({
         name: 'Asha Dev',
         email: 'asha@example.com',
         password: 'StrongPassword123!',
         confirmPassword: 'StrongPassword123!',
       })
-      .expect(202);
-    expect(reg1.body.message).toBe(reg2.body.message);
+      .expect(409);
+    expect(reg2.body.error.code).toBe('EMAIL_ALREADY_REGISTERED');
 
     // Verify email token from dev outbox
     const verifyEmail = devEmailOutbox.find((e) => e.meta?.kind === 'verify');
     expect(verifyEmail?.meta?.token).toBeTruthy();
     await guest.agent
       .post('/api/v1/auth/verify-email')
-      .set('X-CSRF-Token', guest.csrfToken)
+      .set('X-CSRF-Token', regCsrf)
       .send({ token: verifyEmail!.meta!.token })
       .expect(204);
 
-    // Login transfers guest analysis to user account
+    // Re-login rotates session and reflects verified email
     const loginRes = await guest.agent
       .post('/api/v1/auth/login')
-      .set('X-CSRF-Token', guest.csrfToken)
+      .set('X-CSRF-Token', regCsrf)
       .send({
         email: 'asha@example.com',
         password: 'StrongPassword123!',
@@ -337,7 +342,6 @@ describe('CodeAtlas AI — Full API, Auth, Ownership, Pipeline, PDF & Patch Work
       })
       .expect(200);
     expect(loginRes.body.emailVerified).toBe(true);
-    expect(loginRes.body.transferredAnalyses).toBe(1);
     const userCsrf = loginRes.body.csrfToken as string;
 
     // History lists transferred analysis, supports rename & delete (Test #18)
@@ -449,5 +453,169 @@ describe('CodeAtlas AI — Full API, Auth, Ownership, Pipeline, PDF & Patch Work
         ENABLE_TEST_SANDBOX: 'false',
       });
     }
+  });
+
+  it('verifies complete 12-scenario registration, MongoDB persistence, Argon2id hashing, CSRF, cookies, refresh, login, logout, and guest isolation', async () => {
+    const guest = await bootstrapGuest();
+    const rawEmail = '  Priya.Engineer@Example.COM  ';
+    const normalizedEmail = 'priya.engineer@example.com';
+    const rawPassword = 'CorrectHorseBattery99!';
+
+    // 4. Invalid email rejected
+    const badEmail = await guest.agent
+      .post('/api/v1/auth/register')
+      .set('X-CSRF-Token', guest.csrfToken)
+      .send({
+        name: 'Priya',
+        email: 'not-a-valid-email',
+        password: rawPassword,
+        confirmPassword: rawPassword,
+      })
+      .expect(400);
+    expect(badEmail.body.error.code).toBe('VALIDATION_FAILED');
+    expect(badEmail.body.error.details[0].field).toBe('email');
+
+    // 5. Weak password (<10 chars) rejected
+    const weakPw = await guest.agent
+      .post('/api/v1/auth/register')
+      .set('X-CSRF-Token', guest.csrfToken)
+      .send({
+        name: 'Priya',
+        email: normalizedEmail,
+        password: 'short',
+        confirmPassword: 'short',
+      })
+      .expect(400);
+    expect(weakPw.body.error.code).toBe('VALIDATION_FAILED');
+    expect(weakPw.body.error.details[0].field).toBe('password');
+
+    // 6. Password confirmation mismatch rejected
+    const mismatchPw = await guest.agent
+      .post('/api/v1/auth/register')
+      .set('X-CSRF-Token', guest.csrfToken)
+      .send({
+        name: 'Priya',
+        email: normalizedEmail,
+        password: rawPassword,
+        confirmPassword: 'DifferentPassword99!',
+      })
+      .expect(400);
+    expect(mismatchPw.body.error.code).toBe('VALIDATION_FAILED');
+    expect(mismatchPw.body.error.details[0].field).toBe('confirmPassword');
+
+    // 7. Missing and incorrect CSRF token rejected when session cookie is present
+    const missingCsrf = await guest.agent
+      .post('/api/v1/auth/register')
+      .send({
+        name: 'Priya',
+        email: normalizedEmail,
+        password: rawPassword,
+        confirmPassword: rawPassword,
+      })
+      .expect(403);
+    expect(missingCsrf.body.error.code).toBe('CSRF_FAILED');
+
+    const wrongCsrf = await guest.agent
+      .post('/api/v1/auth/register')
+      .set('X-CSRF-Token', 'invalid-csrf-token-value')
+      .send({
+        name: 'Priya',
+        email: normalizedEmail,
+        password: rawPassword,
+        confirmPassword: rawPassword,
+      })
+      .expect(403);
+    expect(wrongCsrf.body.error.code).toBe('CSRF_FAILED');
+
+    // 1 & 8. New user registration creates persistent user + authenticated session + HttpOnly cookie
+    const regRes = await guest.agent
+      .post('/api/v1/auth/register')
+      .set('X-CSRF-Token', guest.csrfToken)
+      .send({
+        name: '  Priya Nair  ',
+        email: rawEmail,
+        password: rawPassword,
+        confirmPassword: rawPassword,
+      })
+      .expect(201);
+
+    expect(regRes.body.id).toBeTruthy();
+    expect(regRes.body.name).toBe('Priya Nair');
+    expect(regRes.body.email).toBe(normalizedEmail);
+    expect(regRes.body.hasPassword).toBe(true);
+    expect(regRes.body.csrfToken).toBeTruthy();
+    expect(JSON.stringify(regRes.body)).not.toContain(rawPassword);
+
+    const setCookieHeader = regRes.headers['set-cookie'] as string[] | undefined;
+    expect(setCookieHeader?.length).toBeGreaterThan(0);
+    expect(setCookieHeader![0]).toMatch(/sid=/);
+    expect(setCookieHeader![0]).toMatch(/HttpOnly/i);
+    expect(setCookieHeader![0]).toMatch(/SameSite=Lax/i);
+
+    // 2. Verify actual MongoDB persistence in users & sessions collections (Argon2id hash, never plaintext)
+    const persistedUser = await UserModel.findOne({ email: normalizedEmail }).lean();
+    expect(persistedUser).not.toBeNull();
+    expect(persistedUser!.name).toBe('Priya Nair');
+    expect(persistedUser!.email).toBe(normalizedEmail);
+    expect(persistedUser!.passwordHash).toBeTruthy();
+    expect(persistedUser!.passwordHash).not.toBe(rawPassword);
+    expect(persistedUser!.passwordHash!.startsWith('$argon2id$')).toBe(true);
+    expect(await verifyPassword(persistedUser!.passwordHash!, rawPassword)).toBe(true);
+
+    const persistedSession = await SessionModel.findOne({
+      userId: persistedUser!._id,
+      isGuest: false,
+    }).lean();
+    expect(persistedSession).not.toBeNull();
+
+    // 3. Duplicate email registration rejected safely (409) without creating a duplicate record
+    const otherGuest = await bootstrapGuest();
+    const dupRes = await otherGuest.agent
+      .post('/api/v1/auth/register')
+      .set('X-CSRF-Token', otherGuest.csrfToken)
+      .send({
+        name: 'Priya Clone',
+        email: normalizedEmail.toUpperCase(),
+        password: rawPassword,
+        confirmPassword: rawPassword,
+      })
+      .expect(409);
+    expect(dupRes.body.error.code).toBe('EMAIL_ALREADY_REGISTERED');
+    const userCount = await UserModel.countDocuments({ email: normalizedEmail });
+    expect(userCount).toBe(1);
+
+    // 9. Authenticated session persists after simulated page refresh (GET /sessions/current & GET /me)
+    const refreshedSession = await guest.agent.get('/api/v1/sessions/current').expect(200);
+    expect(refreshedSession.body.kind).toBe('user');
+    expect(refreshedSession.body.user.email).toBe(normalizedEmail);
+    const refreshedCsrf = refreshedSession.body.csrfToken as string;
+
+    const meRes = await guest.agent.get('/api/v1/me').expect(200);
+    expect(meRes.body.email).toBe(normalizedEmail);
+    expect(meRes.body.name).toBe('Priya Nair');
+
+    // 11. Logout invalidates session in MongoDB and clears cookie
+    await guest.agent.post('/api/v1/auth/logout').set('X-CSRF-Token', refreshedCsrf).expect(204);
+    await guest.agent.get('/api/v1/sessions/current').expect(401);
+    const remainingUserSessions = await SessionModel.countDocuments({
+      userId: persistedUser!._id,
+    });
+    expect(remainingUserSessions).toBe(0);
+
+    // 10. Login works using the newly registered account
+    const loginGuest = await bootstrapGuest();
+    const loginRes = await loginGuest.agent
+      .post('/api/v1/auth/login')
+      .set('X-CSRF-Token', loginGuest.csrfToken)
+      .send({ email: normalizedEmail, password: rawPassword, remember: false })
+      .expect(200);
+    expect(loginRes.body.email).toBe(normalizedEmail);
+    const loggedInCurrent = await loginGuest.agent.get('/api/v1/sessions/current').expect(200);
+    expect(loggedInCurrent.body.kind).toBe('user');
+
+    // 12. Guest session still works cleanly
+    const freshGuest = await bootstrapGuest();
+    const freshGuestCurrent = await freshGuest.agent.get('/api/v1/sessions/current').expect(200);
+    expect(freshGuestCurrent.body.kind).toBe('guest');
   });
 });

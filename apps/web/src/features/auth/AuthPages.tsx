@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Eye, EyeOff, Link2, Loader2, Trash2 } from 'lucide-react';
-import { apiRequest, ApiClientError, bootstrapSession } from '@/lib/api';
+import { ArrowLeft, Eye, EyeOff, Link2, Loader2, Trash2 } from 'lucide-react';
+import { apiRequest, ApiClientError, bootstrapSession, formatApiError } from '@/lib/api';
 import { useWorkspaceStore } from '@/lib/store';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -327,6 +327,8 @@ export function LoginPage() {
 }
 
 export function RegisterPage() {
+  const navigate = useNavigate();
+  const setSession = useWorkspaceStore((s) => s.setSession);
   const googleClientId = useWorkspaceStore((s) => s.googleClientId);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -334,7 +336,6 @@ export function RegisterPage() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [doneMsg, setDoneMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function onSubmit(e: React.FormEvent) {
@@ -342,6 +343,10 @@ export function RegisterPage() {
     setError(null);
     if (name.trim().length < 1) {
       setError('Please enter your full name.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError('Enter a valid email address.');
       return;
     }
     if (password.length < 10 || password.length > 128) {
@@ -354,13 +359,20 @@ export function RegisterPage() {
     }
     setBusy(true);
     try {
-      const res = await apiRequest<{ message: string }>('/auth/register', {
+      await apiRequest<{
+        id: string;
+        name: string;
+        email: string;
+        csrfToken: string;
+      }>('/auth/register', {
         method: 'POST',
         body: { name: name.trim(), email: email.trim(), password, confirmPassword },
       });
-      setDoneMsg(res.message);
+      const updated = await bootstrapSession(true);
+      setSession(updated);
+      navigate('/');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Registration failed.');
+      setError(formatApiError(err, 'Registration failed. Please try again.'));
     } finally {
       setBusy(false);
     }
@@ -371,123 +383,111 @@ export function RegisterPage() {
       title="Create a CodeAtlas AI account"
       subtitle="Keep searchable analysis history across sessions and manage saved improvement queues."
     >
-      {doneMsg ? (
-        <div className="space-y-4">
-          <div className="flex items-start gap-2 rounded-[8px] border border-[#99F6E4] bg-[#F0FDFA] p-3 text-xs text-[#0F766E]">
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{doneMsg}</span>
-          </div>
-          <Button variant="primary" className="w-full" asChild>
-            <Link to="/login">Go to Log in</Link>
-          </Button>
+      <form onSubmit={onSubmit} className="space-y-3.5" noValidate>
+        <div>
+          <label htmlFor="reg-name" className="block text-xs font-medium text-[#14171A]">
+            Full name
+          </label>
+          <Input
+            id="reg-name"
+            required
+            autoComplete="name"
+            maxLength={80}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="mt-1.5"
+          />
         </div>
-      ) : (
-        <form onSubmit={onSubmit} className="space-y-3.5">
-          <div>
-            <label htmlFor="reg-name" className="block text-xs font-medium text-[#14171A]">
-              Full name
-            </label>
-            <Input
-              id="reg-name"
-              required
-              autoComplete="name"
-              maxLength={80}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="mt-1.5"
-            />
-          </div>
 
-          <div>
-            <label htmlFor="reg-email" className="block text-xs font-medium text-[#14171A]">
-              Email
-            </label>
-            <Input
-              id="reg-email"
-              type="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="mt-1.5"
-            />
-          </div>
+        <div>
+          <label htmlFor="reg-email" className="block text-xs font-medium text-[#14171A]">
+            Email
+          </label>
+          <Input
+            id="reg-email"
+            type="email"
+            required
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            className="mt-1.5"
+          />
+        </div>
 
-          <div>
-            <label htmlFor="reg-password" className="block text-xs font-medium text-[#14171A]">
-              Password (10–128 characters)
-            </label>
-            <div className="relative mt-1.5">
-              <Input
-                id="reg-password"
-                type={showPw ? 'text' : 'password'}
-                required
-                autoComplete="new-password"
-                minLength={10}
-                maxLength={128}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="pr-10"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPw((v) => !v)}
-                aria-label={showPw ? 'Hide password' : 'Show password'}
-                className="absolute right-2.5 top-2.5 text-[#707A84] hover:text-[#14171A]"
-              >
-                {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="reg-confirm" className="block text-xs font-medium text-[#14171A]">
-              Confirm password
-            </label>
+        <div>
+          <label htmlFor="reg-password" className="block text-xs font-medium text-[#14171A]">
+            Password (10–128 characters)
+          </label>
+          <div className="relative mt-1.5">
             <Input
-              id="reg-confirm"
+              id="reg-password"
               type={showPw ? 'text' : 'password'}
               required
               autoComplete="new-password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              className="mt-1.5"
+              minLength={10}
+              maxLength={128}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="pr-10"
             />
-          </div>
-
-          {error && (
-            <p
-              role="alert"
-              className="rounded-[6px] border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B91C1C]"
+            <button
+              type="button"
+              onClick={() => setShowPw((v) => !v)}
+              aria-label={showPw ? 'Hide password' : 'Show password'}
+              className="absolute right-2.5 top-2.5 text-[#707A84] hover:text-[#14171A]"
             >
-              {error}
-            </p>
-          )}
+              {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
+        </div>
 
-          <Button type="submit" variant="primary" className="w-full" disabled={busy}>
-            {busy ? 'Creating account…' : 'Create account'}
-          </Button>
+        <div>
+          <label htmlFor="reg-confirm" className="block text-xs font-medium text-[#14171A]">
+            Confirm password
+          </label>
+          <Input
+            id="reg-confirm"
+            type={showPw ? 'text' : 'password'}
+            required
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            className="mt-1.5"
+          />
+        </div>
 
-          {googleClientId && (
-            <>
-              <div className="relative py-2 text-center text-xs text-[#707A84]">
-                <div className="absolute inset-0 flex items-center" aria-hidden="true">
-                  <div className="w-full border-t border-[#ECEAE2]" />
-                </div>
-                <span className="relative bg-white px-2.5">or</span>
-              </div>
-              <GoogleSignInBlock onError={setError} buttonText="signup_with" />
-            </>
-          )}
-
-          <p className="pt-2 text-center text-xs text-[#525B65]">
-            Already have an account?{' '}
-            <Link to="/login" className="font-medium text-[#0F766E] hover:underline">
-              Log in
-            </Link>
+        {error && (
+          <p
+            role="alert"
+            className="rounded-[6px] border border-[#FECACA] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B91C1C]"
+          >
+            {error}
           </p>
-        </form>
-      )}
+        )}
+
+        <Button type="submit" variant="primary" className="w-full" disabled={busy}>
+          {busy ? 'Creating account…' : 'Create account'}
+        </Button>
+
+        {googleClientId && (
+          <>
+            <div className="relative py-2 text-center text-xs text-[#707A84]">
+              <div className="absolute inset-0 flex items-center" aria-hidden="true">
+                <div className="w-full border-t border-[#ECEAE2]" />
+              </div>
+              <span className="relative bg-white px-2.5">or</span>
+            </div>
+            <GoogleSignInBlock onError={setError} buttonText="signup_with" />
+          </>
+        )}
+
+        <p className="pt-2 text-center text-xs text-[#525B65]">
+          Already have an account?{' '}
+          <Link to="/login" className="font-medium text-[#0F766E] hover:underline">
+            Log in
+          </Link>
+        </p>
+      </form>
     </AuthShell>
   );
 }

@@ -38,6 +38,24 @@ export function errorHandlerMiddleware(
     return;
   }
 
+  // Handle MongoDB duplicate key race conditions (E11000) safely without leaking raw DB details
+  if (
+    err &&
+    typeof err === 'object' &&
+    'code' in err &&
+    (err as { code?: unknown }).code === 11000
+  ) {
+    res.status(409).json({
+      error: {
+        code: ERROR_CODES.STATE_CONFLICT,
+        message: 'A conflicting record already exists.',
+        details: [],
+        requestId,
+      },
+    });
+    return;
+  }
+
   if (process.env.NODE_ENV === 'test') {
     console.error('[TEST UNHANDLED API ERROR]', req.method, req.path, err);
   }

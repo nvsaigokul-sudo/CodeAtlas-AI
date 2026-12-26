@@ -35,6 +35,7 @@ import { generateRandomToken, sha256Hex } from '../auth/tokens.js';
 import { verifyGoogleIdToken } from '../auth/google.js';
 import { getEmailProvider } from '../email/provider.js';
 import { getEnv } from '../config/env.js';
+import { logger } from '../config/logger.js';
 import {
   clearSessionCookie,
   createSessionRecord,
@@ -197,21 +198,45 @@ export function createAuthRouter(): Router {
     }
   });
 
-  // POST /auth/register (identical 202 response to prevent account enumeration)
+  // POST /auth/register — validates input, persists Argon2id-hashed User in MongoDB, creates authenticated session & sets cookie
   router.post('/auth/register', authRateLimiter, async (req, res, next) => {
     try {
       const body = RegisterSchema.parse(req.body);
       const existing = await UserModel.findOne({ email: body.email }).lean();
+      if (existing) {
+        throw new AppError(
+          ERROR_CODES.EMAIL_ALREADY_REGISTERED,
+          'An account with this email already exists. Please log in instead.',
+        );
+      }
 
-      if (!existing) {
-        const passwordHash = await hashPassword(body.password);
-        const user = await UserModel.create({
+      const passwordHash = await hashPassword(body.password);
+      let user;
+      try {
+        user = await UserModel.create({
           name: body.name,
           email: body.email,
           passwordHash,
           emailVerifiedAt: null,
         });
+      } catch (createErr: unknown) {
+        if (
+          createErr &&
+          typeof createErr === 'object' &&
+          'code' in createErr &&
+          (createErr as { code?: unknown }).code === 11000
+        ) {
+          throw new AppError(
+            ERROR_CODES.EMAIL_ALREADY_REGISTERED,
+            'An account with this email already exists. Please log in instead.',
+          );
+        }
+        throw createErr;
+      }
 
+      // Generate verification token and dispatch non-blocking verification email
+      let emailSent = false;
+      try {
         const rawVerifyToken = generateRandomToken(32);
         await AuthTokenModel.create({
           userId: user._id,
@@ -222,17 +247,68 @@ export function createAuthRouter(): Router {
 
         const origin = getEnv().APP_ORIGIN;
         const verifyUrl = `${origin}/verify-email?token=${encodeURIComponent(rawVerifyToken)}`;
-        await getEmailProvider().send({
+        const mailResult = await getEmailProvider().send({
           to: user.email,
           subject: 'Verify your CodeAtlas AI email',
           text: `Verify your CodeAtlas AI account: ${verifyUrl}`,
           html: `<p>Welcome to CodeAtlas AI. <a href="${verifyUrl}">Verify your email address</a> (valid for 24 hours).</p>`,
           meta: { token: rawVerifyToken, kind: 'verify' },
         });
+        emailSent = mailResult.sent;
+        if (!mailResult.sent) {
+          logger.warn(
+            { userId: user._id.toString(), mailError: mailResult.error },
+            'Verification email delivery did not succeed after registration',
+          );
+        }
+      } catch (mailErr) {
+        logger.warn(
+          {
+            userId: user._id.toString(),
+            errName: mailErr instanceof Error ? mailErr.name : 'Error',
+          },
+          'Verification email step failed; user registration still succeeded',
+        );
       }
 
-      res.status(202).json({
-        message: 'If this email is eligible, a verification link has been sent.',
+      // Transfer guest analyses if registering from an active guest session, and rotate session
+      let transferred = 0;
+      if (req.sessionData?.isGuest) {
+        transferred = await transferGuestAnalysesToUser(
+          req.sessionData.id,
+          user._id as mongoose.Types.ObjectId,
+        );
+        await SessionModel.deleteOne({ _id: req.sessionData.id });
+      } else if (req.sessionData) {
+        await SessionModel.deleteOne({ _id: req.sessionData.id });
+      }
+
+      const newSession = await createSessionRecord({
+        isGuest: false,
+        userId: user._id as mongoose.Types.ObjectId,
+        ttlMs: SESSION_DEFAULT_MS,
+      });
+      setSessionCookie(res, newSession.rawToken, newSession.expiresAt);
+
+      logger.info(
+        {
+          userId: user._id.toString(),
+          transferredAnalyses: transferred,
+          verificationEmailSent: emailSent,
+        },
+        'Registered new user account and established authenticated session',
+      );
+
+      res.status(201).json({
+        id: user._id.toString(),
+        name: user.name,
+        email: user.email,
+        emailVerified: Boolean(user.emailVerifiedAt),
+        hasPassword: Boolean(user.passwordHash),
+        hasGoogle: Boolean(user.googleSub),
+        csrfToken: newSession.csrfToken,
+        transferredAnalyses: transferred,
+        message: 'Account created successfully.',
       });
     } catch (err) {
       next(err);
