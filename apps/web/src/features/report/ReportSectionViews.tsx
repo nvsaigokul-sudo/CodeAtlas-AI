@@ -430,25 +430,27 @@ export function ExecutiveSummaryView({
           <div className="text-[11px] font-medium uppercase tracking-wider text-[#707A84]">
             AI Intelligence
           </div>
-          <div className="mt-1 flex items-center gap-1.5">
-            <span
-              className={`inline-block h-2 w-2 rounded-full ${
-                report.aiStatus === 'available'
-                  ? 'bg-[#0F766E]'
-                  : report.aiStatus === 'partial'
-                    ? 'bg-[#D97706]'
-                    : 'bg-[#9CA3AF]'
-              }`}
-            />
-            <span className="font-mono text-sm font-semibold uppercase text-[#14171A]">
-              {report.aiStatus}
-            </span>
-          </div>
-          <div className="mt-0.5 truncate font-mono text-[11px] text-[#525B65]">
-            {report.aiProvider && report.aiProvider !== 'null'
-              ? `${report.aiProvider} · ${report.aiModel ?? 'default'}`
-              : 'Deterministic only'}
-          </div>
+          {(() => {
+            const aiView = resolveAiDisplayState({
+              aiStatus: report.aiStatus,
+              aiProvider: report.aiProvider,
+              aiModel: report.aiModel,
+              aiErrors: report.aiErrors,
+            });
+            return (
+              <>
+                <div className="mt-1 flex items-center gap-1.5">
+                  <span className={`inline-block h-2 w-2 rounded-full ${aiView.dotClass}`} />
+                  <span className="font-mono text-xs font-semibold uppercase text-[#14171A]">
+                    {aiView.shortLabel}
+                  </span>
+                </div>
+                <div className="mt-0.5 truncate font-mono text-[11px] text-[#525B65]">
+                  {aiView.subLabel}
+                </div>
+              </>
+            );
+          })()}
         </div>
       </div>
 
@@ -1626,6 +1628,99 @@ export function ChartsAndMetricsSection({ report }: { report: ReportPayload }) {
   );
 }
 
+export type AiDisplayKind =
+  'completed' | 'partial' | 'credentials_missing' | 'request_failed' | 'deterministic_only';
+
+export function resolveAiDisplayState(input: {
+  aiStatus: ReportPayload['aiStatus'];
+  aiProvider?: string;
+  aiModel?: string;
+  aiErrors?: string[];
+}): {
+  kind: AiDisplayKind;
+  shortLabel: string;
+  subLabel: string;
+  bannerHeading: string;
+  bannerDetail: string;
+  dotClass: string;
+  bannerClass: string;
+  iconClass: string;
+} {
+  const provider = (input.aiProvider ?? 'null').trim().toLowerCase();
+  const model = input.aiModel && input.aiModel !== 'none' ? input.aiModel : '';
+  const firstError = input.aiErrors?.[0] ?? '';
+
+  if (input.aiStatus === 'available') {
+    return {
+      kind: 'completed',
+      shortLabel: 'AI Completed',
+      subLabel: provider !== 'null' ? `${provider}${model ? ` · ${model}` : ''}` : 'Verified AI',
+      bannerHeading: '',
+      bannerDetail: '',
+      dotClass: 'bg-[#0F766E]',
+      bannerClass: '',
+      iconClass: '',
+    };
+  }
+
+  if (input.aiStatus === 'partial') {
+    return {
+      kind: 'partial',
+      shortLabel: 'AI Partial',
+      subLabel: provider !== 'null' ? `${provider}${model ? ` · ${model}` : ''}` : 'Partial stages',
+      bannerHeading: 'AI Analysis Partially Completed: ',
+      bannerDetail:
+        firstError ||
+        'Some AI analysis stages succeeded while others failed. Completed AI sections and all deterministic findings are shown below.',
+      dotClass: 'bg-[#D97706]',
+      bannerClass: 'border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]',
+      iconClass: 'text-[#B45309]',
+    };
+  }
+
+  const isMissingCreds =
+    /missing|not set|credentials|GEMINI_API_KEY is missing/i.test(firstError) &&
+    provider !== 'null';
+
+  if (isMissingCreds) {
+    return {
+      kind: 'credentials_missing',
+      shortLabel: 'Credentials Missing',
+      subLabel: `${provider} · key not set`,
+      bannerHeading: 'Gemini Credentials Missing: ',
+      bannerDetail: `${firstError} After updating environment variables, start a fresh repository analysis (saved reports are not retroactively modified).`,
+      dotClass: 'bg-[#D97706]',
+      bannerClass: 'border-[#FDE68A] bg-[#FFFBEB] text-[#92400E]',
+      iconClass: 'text-[#B45309]',
+    };
+  }
+
+  if (provider !== 'null' && firstError) {
+    return {
+      kind: 'request_failed',
+      shortLabel: 'AI Failed',
+      subLabel: `${provider}${model ? ` · ${model}` : ''}`,
+      bannerHeading: `AI Request Failed (${provider}${model ? ` / ${model}` : ''}): `,
+      bannerDetail: `${firstError} Deterministic static analysis, graphs, and rule findings remain complete.`,
+      dotClass: 'bg-[#DC2626]',
+      bannerClass: 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]',
+      iconClass: 'text-[#DC2626]',
+    };
+  }
+
+  return {
+    kind: 'deterministic_only',
+    shortLabel: 'Deterministic Only',
+    subLabel: 'Static analysis',
+    bannerHeading: 'Deterministic-Only Analysis: ',
+    bannerDetail:
+      'No AI provider was active when this snapshot was generated. Static analysis, graphs, and deterministic findings are complete. Start a new repository analysis to run with Gemini once configured.',
+    dotClass: 'bg-[#9CA3AF]',
+    bannerClass: 'border-[#E5E3DC] bg-[#F6F5F0] text-[#525B65]',
+    iconClass: 'text-[#525B65]',
+  };
+}
+
 export function AiDiagnosticBanner({
   aiStatus,
   aiProvider,
@@ -1637,27 +1732,20 @@ export function AiDiagnosticBanner({
   aiModel?: string;
   aiErrors?: string[];
 }) {
-  if (aiStatus === 'available' || (!aiErrors?.length && aiStatus !== 'unavailable')) {
+  const view = resolveAiDisplayState({ aiStatus, aiProvider, aiModel, aiErrors });
+  if (view.kind === 'completed') {
     return null;
   }
 
   return (
     <div
       role="status"
-      className="flex items-start gap-2.5 border-b border-[#FDE68A] bg-[#FFFBEB] px-4 py-2.5 text-xs text-[#92400E] sm:px-6"
+      className={`flex items-start gap-2.5 border-b px-4 py-2.5 text-xs sm:px-6 ${view.bannerClass}`}
     >
-      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#B45309]" />
+      <AlertTriangle className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${view.iconClass}`} />
       <div className="min-w-0">
-        <span className="font-semibold">
-          {aiStatus === 'partial'
-            ? 'Partial AI Analysis: '
-            : 'Deterministic Mode (AI Unavailable): '}
-        </span>
-        <span>
-          {aiErrors && aiErrors.length > 0
-            ? aiErrors[0]
-            : `AI provider (${aiProvider ?? 'null'}/${aiModel ?? 'none'}) was not active for this run. Static analysis, graphs, and deterministic findings are complete.`}
-        </span>
+        <span className="font-semibold">{view.bannerHeading}</span>
+        <span>{view.bannerDetail}</span>
       </div>
     </div>
   );

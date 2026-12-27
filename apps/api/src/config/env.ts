@@ -48,12 +48,20 @@ const EnvSchema = z.object({
     .string()
     .default('')
     .transform((v) => v.trim()),
-  AI_PROVIDER: z.enum(['gemini', 'ollama', 'null', 'fake']).default('null'),
+  AI_PROVIDER: z
+    .string()
+    .default('null')
+    .transform((v) => v.trim().toLowerCase())
+    .pipe(z.enum(['gemini', 'ollama', 'null', 'fake'])),
   GEMINI_API_KEY: z
     .string()
     .default('')
     .transform((v) => v.trim()),
   GOOGLE_API_KEY: z
+    .string()
+    .default('')
+    .transform((v) => v.trim()),
+  GOOGLE_GEMINI_API_KEY: z
     .string()
     .default('')
     .transform((v) => v.trim()),
@@ -140,8 +148,11 @@ export function loadEnv(overrides?: Partial<Record<string, string>>): AppEnv {
   }
   const resolvedAppOrigin =
     parsed.data.APP_ORIGIN || parsed.data.RENDER_EXTERNAL_URL || 'http://localhost:5173';
+  const resolvedGeminiKey =
+    parsed.data.GEMINI_API_KEY || parsed.data.GOOGLE_GEMINI_API_KEY || parsed.data.GOOGLE_API_KEY;
   cachedEnv = {
     ...parsed.data,
+    GEMINI_API_KEY: resolvedGeminiKey,
     APP_ORIGIN: resolvedAppOrigin,
   };
   return cachedEnv;

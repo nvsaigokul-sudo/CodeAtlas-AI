@@ -33,6 +33,7 @@ import {
   FindingsAndEvidenceSection,
   ProductFeaturesSection,
   RepositoryOverviewView,
+  resolveAiDisplayState,
   StandardReportSectionView,
 } from './ReportSectionViews';
 
@@ -321,15 +322,24 @@ export function ReportTab() {
             </div>
 
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-[#525B65]">
-              <span className="inline-flex items-center gap-1.5 font-mono text-[11px]">
-                <Cpu className="h-3 w-3 text-[#0F766E]" />
-                <span className="font-semibold uppercase text-[#14171A]">AI: {data.aiStatus}</span>
-                {data.aiProvider && data.aiProvider !== 'null' && (
-                  <span className="text-[#525B65]">
-                    ({data.aiProvider} · {data.aiModel ?? 'default'})
+              {(() => {
+                const aiView = resolveAiDisplayState({
+                  aiStatus: data.aiStatus,
+                  aiProvider: data.aiProvider,
+                  aiModel: data.aiModel,
+                  aiErrors: data.aiErrors,
+                });
+                return (
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[11px]">
+                    <span className={`inline-block h-2 w-2 rounded-full ${aiView.dotClass}`} />
+                    <Cpu className="h-3 w-3 text-[#0F766E]" />
+                    <span className="font-semibold uppercase text-[#14171A]">
+                      {aiView.shortLabel}
+                    </span>
+                    <span className="text-[#525B65]">({aiView.subLabel})</span>
                   </span>
-                )}
-              </span>
+                );
+              })()}
               <span className="text-[#D4D1C7]">|</span>
               <span className="font-mono text-[11px]">
                 {analysis.coverage?.filesParsed ?? 0} parsed ·{' '}
