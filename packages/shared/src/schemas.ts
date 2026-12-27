@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const ANALYZER_VERSION = '1.0.0';
+export const ANALYZER_VERSION = '2.0.0';
 
 export const DEFAULT_ANALYSIS_LIMITS = {
   maxArchiveBytes: 25 * 1024 * 1024, // 25 MB
@@ -99,6 +99,8 @@ export type NodeKind = (typeof NODE_KINDS)[number];
 
 export const EDGE_KINDS = [
   'imports',
+  'exports',
+  'uses',
   'calls',
   'extends',
   'implements',

@@ -96,11 +96,13 @@ function GoogleSignInBlock({
   onCredential?: (credential: string) => Promise<void>;
 }) {
   const clientId = useWorkspaceStore((s) => s.googleClientId);
-  const session = useWorkspaceStore((s) => s.session);
+  const sessionReady = useWorkspaceStore((s) => s.sessionReady);
+  const googleNonce = useWorkspaceStore((s) => s.session?.googleNonce);
   const setSession = useWorkspaceStore((s) => s.setSession);
   const navigate = useNavigate();
   const btnRef = useRef<HTMLDivElement>(null);
   const [googleBusy, setGoogleBusy] = useState(false);
+  const [gsiLoadError, setGsiLoadError] = useState<string | null>(null);
 
   const onErrorRef = useRef(onError);
   const onCredentialRef = useRef(onCredential);
@@ -114,23 +116,30 @@ function GoogleSignInBlock({
     let cancelled = false;
 
     async function setupButton() {
-      let activeSession = session;
-      if (!activeSession?.googleNonce) {
+      let nonce = googleNonce;
+      if (!nonce) {
         try {
-          activeSession = await bootstrapSession();
+          const activeSession = await bootstrapSession();
           if (!cancelled) setSession(activeSession);
+          nonce = activeSession?.googleNonce;
         } catch {
+          if (!cancelled) {
+            setGsiLoadError('Unable to initialize a secure session for Google sign-in.');
+          }
           return;
         }
       }
-      const nonce = activeSession?.googleNonce;
       if (!nonce || cancelled) return;
 
       try {
         await loadGoogleGsiScript();
+        if (!cancelled) setGsiLoadError(null);
       } catch {
         if (!cancelled) {
-          onErrorRef.current('Could not load Google Sign-In script. Check your connection.');
+          const msg =
+            'Could not load Google Identity Services. Check your network or content blocker.';
+          setGsiLoadError(msg);
+          onErrorRef.current(msg);
         }
         return;
       }
@@ -165,11 +174,14 @@ function GoogleSignInBlock({
       });
 
       const availableWidth = btnRef.current.parentElement?.clientWidth ?? 360;
-      const btnWidth = Math.max(220, Math.min(360, Math.floor(availableWidth)));
+      const btnWidth = Math.max(240, Math.min(380, Math.floor(availableWidth)));
       btnRef.current.innerHTML = '';
       window.google.accounts.id.renderButton(btnRef.current, {
+        type: 'standard',
         theme: 'outline',
         size: 'large',
+        shape: 'rectangular',
+        logo_alignment: 'left',
         text: buttonText,
         width: btnWidth,
       });
@@ -179,13 +191,26 @@ function GoogleSignInBlock({
     return () => {
       cancelled = true;
     };
-  }, [clientId, session, navigate, setSession, buttonText]);
+  }, [clientId, googleNonce, navigate, setSession, buttonText]);
 
-  if (!clientId) return null;
+  if (!clientId) {
+    if (!sessionReady) return null;
+    return (
+      <div className="rounded-[8px] border border-[#E5E3DC] bg-[#FAF9F6] px-3 py-2.5 text-center text-[11px] text-[#525B65]">
+        Google sign-in is currently unavailable on this server (<code>GOOGLE_CLIENT_ID</code> not
+        configured). Use email &amp; password above or continue as a guest.
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-2">
-      <div ref={btnRef} className="flex min-h-[40px] justify-center" />
+      <div ref={btnRef} className="flex min-h-[42px] justify-center" />
+      {gsiLoadError && (
+        <p className="text-center text-[11px] text-[#B91C1C]" role="alert">
+          {gsiLoadError}
+        </p>
+      )}
       {googleBusy && (
         <p className="flex items-center justify-center gap-1.5 text-xs text-[#525B65]">
           <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0F766E]" />
@@ -199,7 +224,6 @@ function GoogleSignInBlock({
 export function LoginPage() {
   const navigate = useNavigate();
   const setSession = useWorkspaceStore((s) => s.setSession);
-  const googleClientId = useWorkspaceStore((s) => s.googleClientId);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(false);
@@ -303,17 +327,13 @@ export function LoginPage() {
           {busy ? 'Signing in…' : 'Log in'}
         </Button>
 
-        {googleClientId && (
-          <>
-            <div className="relative py-2 text-center text-xs text-[#707A84]">
-              <div className="absolute inset-0 flex items-center" aria-hidden="true">
-                <div className="w-full border-t border-[#ECEAE2]" />
-              </div>
-              <span className="relative bg-white px-2.5">or</span>
-            </div>
-            <GoogleSignInBlock onError={setError} buttonText="signin_with" />
-          </>
-        )}
+        <div className="relative py-2 text-center text-xs text-[#707A84]">
+          <div className="absolute inset-0 flex items-center" aria-hidden="true">
+            <div className="w-full border-t border-[#ECEAE2]" />
+          </div>
+          <span className="relative bg-white px-2.5">or</span>
+        </div>
+        <GoogleSignInBlock onError={setError} buttonText="signin_with" />
 
         <p className="pt-2 text-center text-xs text-[#525B65]">
           No account yet?{' '}
@@ -329,7 +349,6 @@ export function LoginPage() {
 export function RegisterPage() {
   const navigate = useNavigate();
   const setSession = useWorkspaceStore((s) => s.setSession);
-  const googleClientId = useWorkspaceStore((s) => s.googleClientId);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -469,17 +488,13 @@ export function RegisterPage() {
           {busy ? 'Creating account…' : 'Create account'}
         </Button>
 
-        {googleClientId && (
-          <>
-            <div className="relative py-2 text-center text-xs text-[#707A84]">
-              <div className="absolute inset-0 flex items-center" aria-hidden="true">
-                <div className="w-full border-t border-[#ECEAE2]" />
-              </div>
-              <span className="relative bg-white px-2.5">or</span>
-            </div>
-            <GoogleSignInBlock onError={setError} buttonText="signup_with" />
-          </>
-        )}
+        <div className="relative py-2 text-center text-xs text-[#707A84]">
+          <div className="absolute inset-0 flex items-center" aria-hidden="true">
+            <div className="w-full border-t border-[#ECEAE2]" />
+          </div>
+          <span className="relative bg-white px-2.5">or</span>
+        </div>
+        <GoogleSignInBlock onError={setError} buttonText="signup_with" />
 
         <p className="pt-2 text-center text-xs text-[#525B65]">
           Already have an account?{' '}

@@ -1,8 +1,8 @@
-import type { Claim, Coverage } from '@codeatlas/shared';
+import type { Coverage } from '@codeatlas/shared';
 import type { DetectionResult, ParseResult } from '@codeatlas/analyzer';
 import type { BuiltGraph } from '@codeatlas/graph';
 import type { FindingRecord } from '@codeatlas/rules';
-import type { ExecutiveSummaryAiOutput, FinalAssessmentAiOutput } from '@codeatlas/ai';
+import type { HybridAiAnalysisResult } from '@codeatlas/ai';
 
 export const MANDATORY_STATIC_DISCLAIMER =
   'Static analysis only. This is not a complete security audit. Tests were not executed.';
@@ -17,13 +17,15 @@ export interface ReportBlock {
 
 export interface ReportSection {
   key:
-    | 'executive_summary'
     | 'repository_overview'
+    | 'project_understanding'
     | 'architecture'
-    | 'codebase'
+    | 'dependency_analysis'
+    | 'code_quality'
     | 'security'
-    | 'testing_reliability'
-    | 'final_assessment';
+    | 'performance'
+    | 'technical_debt'
+    | 'ai_engineering_assessment';
   title: string;
   source: 'deterministic' | 'ai_over_verified_facts' | 'hybrid';
   blocks: ReportBlock[];
@@ -41,6 +43,9 @@ export interface AssembledReport {
   sections: ReportSection[];
   charts: ReportCharts;
   aiStatus: 'available' | 'unavailable' | 'partial';
+  aiProvider: string;
+  aiModel: string;
+  aiErrors: string[];
   droppedAiClaims: number;
   limitations: string[];
 }
@@ -60,8 +65,7 @@ export function assembleReport(input: {
   graph: BuiltGraph;
   findings: FindingRecord[];
   osvStatus: { performed: boolean; note?: string };
-  aiSummary?: ExecutiveSummaryAiOutput | null;
-  aiAssessment?: FinalAssessmentAiOutput | null;
+  hybridAi?: HybridAiAnalysisResult | null;
   droppedAiClaims: number;
   aiStatus: 'available' | 'unavailable' | 'partial';
 }): AssembledReport {
@@ -75,19 +79,22 @@ export function assembleReport(input: {
     graph,
     findings,
     osvStatus,
-    aiSummary,
-    aiAssessment,
+    hybridAi,
     droppedAiClaims,
     aiStatus,
   } = input;
 
+  const understanding = hybridAi?.understanding ?? null;
+  const assessment = hybridAi?.assessment ?? null;
+  const aiFindings = hybridAi?.aiFindings ?? [];
+
   const limitations: string[] = [
     MANDATORY_STATIC_DISCLAIMER,
-    'Symbol-level analysis covers JavaScript, TypeScript, and Java only within supported patterns.',
-    'Execution flows are statically inferred and are not runtime verified; unresolved dynamic calls are omitted.',
+    'AST symbol-level analysis covers JavaScript, TypeScript, Java, and Kotlin within supported patterns; other languages are represented in the directory and file inventory.',
+    'Execution flows are statically inferred and are not runtime verified; dynamic dispatches are omitted or marked unresolved.',
     'Advisory data covers only dependencies with exact determinable versions.',
-    'AI explanations are labelled as AI interpretation and can be wrong even when references are verified.',
-    `Results describe commit ${commitSha.slice(0, 12)} only.`,
+    'AI interpretations are explicitly labelled and grounded in retrieved repository evidence, but should be verified by an engineer.',
+    `Results describe pinned commit ${commitSha.slice(0, 12)} only.`,
   ];
   if (coverage.isPartialScope) {
     limitations.unshift(`Partial repository analysis scoped to "${coverage.scopePath}".`);
@@ -96,12 +103,16 @@ export function assembleReport(input: {
     limitations.push(osvStatus.note ?? 'Dependency advisory check was not performed.');
   }
 
-  // Charts data (PRD 7.2)
+  // Charts & Metrics
   const sevCounts = { critical: 0, high: 0, medium: 0, low: 0 };
   const catCounts = new Map<string, number>();
   for (const f of findings) {
     sevCounts[f.severity]++;
     catCounts.set(f.category, (catCounts.get(f.category) ?? 0) + 1);
+  }
+  for (const af of aiFindings) {
+    sevCounts[af.severity]++;
+    catCounts.set(af.category, (catCounts.get(af.category) ?? 0) + 1);
   }
 
   const allSymbols = parseResults.flatMap((r) => r.symbols);
@@ -116,6 +127,9 @@ export function assembleReport(input: {
       line: s.startLine,
     }));
 
+  const sortedLanguages = Object.entries(detection.languages).sort((a, b) => b[1] - a[1]);
+  const mainLanguage = sortedLanguages[0]?.[0] ?? 'Not detected';
+
   const charts: ReportCharts = {
     findingsBySeverity: [
       { severity: 'critical', count: sevCounts.critical },
@@ -127,10 +141,7 @@ export function assembleReport(input: {
       category,
       count,
     })),
-    languageDistribution: Object.entries(detection.languages).map(([language, files]) => ({
-      language,
-      files,
-    })),
+    languageDistribution: sortedLanguages.map(([language, files]) => ({ language, files })),
     topComplexFunctions,
   };
 
@@ -139,6 +150,7 @@ export function assembleReport(input: {
     .filter((n) => n.nodeKind === 'file')
     .map((n) => ({
       path: n.path,
+      language: String(n.meta?.language ?? 'Other'),
       fanIn: n.metrics.fanIn,
       fanOut: n.metrics.fanOut,
       entryReachable: Boolean(n.metrics.entryReachable),
@@ -148,50 +160,158 @@ export function assembleReport(input: {
     .sort((a, b) => b.score - a.score)
     .slice(0, 15);
 
-  const claimToBlock = (c: Claim, heading?: string): ReportBlock => ({
-    label: c.kind === 'unknown' ? 'unknown' : 'ai_interpretation',
-    ...(heading ? { heading } : {}),
-    text: c.text,
-    evidenceIds: c.evidenceIds,
-  });
+  const routes = parseResults.flatMap((r) => r.routes);
+  const models = parseResults.flatMap((r) => r.models);
+  const middlewareFiles = parseResults
+    .filter((r) => r.path.toLowerCase().includes('middleware'))
+    .map((r) => r.path);
+  const controllerFiles = parseResults
+    .filter((r) => /controller|viewmodel/i.test(r.path))
+    .map((r) => r.path);
+  const serviceFiles = parseResults
+    .filter((r) => /service|api|auth/i.test(r.path))
+    .map((r) => r.path);
+  const externalPackages = graph.nodes.filter((n) => n.nodeKind === 'external').map((n) => n.name);
+  const nonContainsEdges = graph.edges.filter((e) => e.edgeKind !== 'contains');
 
-  // Section 1: Executive Summary
-  const execBlocks: ReportBlock[] = [
-    {
-      label: 'detected',
-      heading: 'Analysis Scope & Disclaimer',
-      text: `${MANDATORY_STATIC_DISCLAIMER} Parsed ${coverage.filesParsed} source file(s), skipped ${coverage.filesSkipped}, failed ${coverage.filesFailed}. Detected ${findings.length} finding(s) across ${coverage.rulesRun} deterministic rules.`,
-    },
-  ];
-  if (aiSummary) {
-    for (const c of aiSummary.purposeClaims) execBlocks.push(claimToBlock(c, 'Purpose'));
-    for (const c of aiSummary.architectureClaims) execBlocks.push(claimToBlock(c, 'Architecture'));
-    for (const c of aiSummary.strengthClaims) execBlocks.push(claimToBlock(c, 'Strengths'));
-    for (const c of aiSummary.concernClaims) execBlocks.push(claimToBlock(c, 'Critical Concerns'));
-    execBlocks.push(claimToBlock(aiSummary.overallAssessment, 'Overall Assessment'));
-  } else {
-    execBlocks.push({
-      label: 'unknown',
-      heading: 'AI Explanation Unavailable',
-      text: 'AI explanation unavailable for this analysis. All deterministic metrics, graphs, flows, and rule findings below remain complete and evidence-backed.',
-    });
-  }
-
-  // Section 2: Repository Overview
+  // =========================================================================
+  // SECTION 1: REPOSITORY OVERVIEW
+  // =========================================================================
   const overviewBlocks: ReportBlock[] = [
     {
       label: 'detected',
-      heading: 'Repository Metadata',
-      text: `${repository.fullName} (${repository.url}) on branch ${repository.defaultBranch}, pinned to commit ${commitSha}. ${repository.description || 'No repository description provided.'}`,
+      heading: 'Repository Inventory & Analysis Coverage',
+      text: `${repository.fullName} (${repository.url}) analyzed at pinned commit ${commitSha} on branch ${repository.defaultBranch}. ${repository.description || 'No repository description was provided in GitHub metadata.'} ${MANDATORY_STATIC_DISCLAIMER}`,
       items: [
-        { key: 'Languages', value: Object.keys(detection.languages).join(', ') || 'Not detected' },
-        { key: 'Frameworks', value: detection.frameworks.join(', ') || 'Not detected' },
-        { key: 'Package Managers', value: detection.packageManagers.join(', ') || 'Not detected' },
-        { key: 'Test Frameworks', value: detection.testFrameworks.join(', ') || 'Not detected' },
-        { key: 'Dependencies', value: String(detection.dependencies.length) },
+        { metric: 'Repository Name', value: repository.fullName },
+        { metric: 'Repository URL', value: repository.url },
+        { metric: 'Analysis Commit SHA', value: commitSha },
+        { metric: 'Main Language', value: mainLanguage },
         {
-          key: 'Entry Points',
-          value: detection.entryPointFiles.slice(0, 10).join(', ') || 'Not detected',
+          metric: 'Languages Detected',
+          value: sortedLanguages.map(([lang, n]) => `${lang} (${n})`).join(', ') || 'Not detected',
+        },
+        { metric: 'Total Files Discovered', value: String(coverage.totalFilesDiscovered) },
+        { metric: 'Parsed Files (AST)', value: String(coverage.filesParsed) },
+        { metric: 'Skipped Files', value: String(coverage.filesSkipped) },
+        { metric: 'Failed Files', value: String(coverage.filesFailed) },
+        { metric: 'Total Symbols Extracted', value: String(allSymbols.length) },
+        {
+          metric: 'Total Dependencies',
+          value: `${detection.dependencies.length} manifest / ${externalPackages.length} imported packages`,
+        },
+        {
+          metric: 'Frameworks & Tooling',
+          value: detection.frameworks.join(', ') || 'Not detected',
+        },
+      ],
+    },
+  ];
+
+  // =========================================================================
+  // SECTION 2: PROJECT UNDERSTANDING
+  // =========================================================================
+  const understandingBlocks: ReportBlock[] = [];
+  if (understanding) {
+    understandingBlocks.push(
+      {
+        label: 'ai_interpretation',
+        heading: 'What This Project Does & Intended Purpose',
+        text: `${understanding.projectSummary} Intended purpose: ${understanding.intendedPurpose} Intended users: ${understanding.intendedUsers}`,
+        evidenceIds: understanding.evidenceIds.slice(0, 5),
+      },
+      {
+        label: 'ai_interpretation',
+        heading: 'Main User & System Workflows',
+        text:
+          understanding.mainWorkflows.length > 0
+            ? understanding.mainWorkflows.map((w, idx) => `${idx + 1}. ${w}`).join(' ')
+            : 'INSUFFICIENT EVIDENCE to determine detailed end-to-end workflows.',
+        evidenceIds: understanding.evidenceIds.slice(0, 4),
+        ...(understanding.mainWorkflows.length > 0
+          ? {
+              items: understanding.mainWorkflows.map((workflow, i) => ({
+                step: `#${i + 1}`,
+                workflow,
+              })),
+            }
+          : {}),
+      },
+      {
+        label: 'ai_interpretation',
+        heading: 'Existing Capabilities & Technology Stack',
+        text: `Observed technologies: ${detection.frameworks.join(', ') || mainLanguage} (${detection.packageManagers.join(', ') || 'standard tooling'}). Major capabilities identified in the repository:`,
+        evidenceIds: understanding.evidenceIds.slice(0, 4),
+        ...(understanding.majorCapabilities.length > 0
+          ? {
+              items: understanding.majorCapabilities.map((cap, i) => ({
+                '#': String(i + 1),
+                capability: cap,
+              })),
+            }
+          : {}),
+      },
+    );
+  } else {
+    understandingBlocks.push({
+      label: 'detected',
+      heading: 'Deterministic Project Summary (AI Provider Not Active)',
+      text: `${repository.fullName} is primarily a ${mainLanguage} codebase${detection.frameworks.length ? ` using ${detection.frameworks.join(', ')}` : ''}. ${repository.description ? `Description: ${repository.description}. ` : ''}Detected ${routes.length} route/screen entry registration(s), ${models.length} data model(s), and ${graph.flows.length} statically inferred execution flow(s). Configure AI_PROVIDER=ollama (local Qwen) or AI_PROVIDER=gemini (production) for deep AI domain interpretation.`,
+    });
+  }
+
+  // =========================================================================
+  // SECTION 3: ARCHITECTURE ANALYSIS
+  // =========================================================================
+  const archBlocks: ReportBlock[] = [
+    {
+      label: 'detected',
+      heading: 'Application Layers & Entry Points',
+      text: `Detected ${routes.length} route/screen entry registration(s), ${models.length} data model/entity definition(s), ${controllerFiles.length} controller/ViewModel file(s), ${serviceFiles.length} service/API file(s), and ${middlewareFiles.length} middleware file(s) across ${directoryTree.length} directory(ies).`,
+      items: [
+        {
+          layer: 'Entry Points',
+          detected: detection.entryPointFiles.slice(0, 10).join(', ') || 'Not detected',
+        },
+        {
+          layer: 'Frontend / UI',
+          detected:
+            detection.frameworks
+              .filter((f) =>
+                ['React', 'React Router', 'Next.js', 'Android', 'Jetpack Compose', 'Vite'].includes(
+                  f,
+                ),
+              )
+              .join(', ') || 'Not detected',
+        },
+        {
+          layer: 'Backend / API',
+          detected:
+            detection.frameworks
+              .filter((f) =>
+                ['Express', 'Spring Boot', 'Fastify', 'NestJS', 'Ktor', 'Supabase'].includes(f),
+              )
+              .join(', ') || 'Not detected',
+        },
+        {
+          layer: 'Data Models & Storage',
+          detected:
+            models.length > 0
+              ? models
+                  .slice(0, 12)
+                  .map((m) => `${m.name} (${m.framework})`)
+                  .join(', ')
+              : 'Not detected',
+        },
+        {
+          layer: 'Routes / Screens',
+          detected:
+            routes.length > 0
+              ? routes
+                  .slice(0, 12)
+                  .map((r) => `${r.method} ${r.fullPath}`)
+                  .join(', ')
+              : 'Not detected',
         },
       ],
     },
@@ -200,240 +320,381 @@ export function assembleReport(input: {
       heading: 'Directory Structure',
       text:
         directoryTree.length > 0
-          ? `Discovered ${directoryTree.length} directories within analyzed scope.`
-          : 'Not detected (flat repository structure).',
-      items: directoryTree.slice(0, 40).map((d) => ({ directory: d })),
+          ? `Discovered ${directoryTree.length} directories in the analyzed repository.`
+          : 'Flat repository structure (all files in root directory).',
+      items: directoryTree.slice(0, 35).map((d) => ({ directory: d })),
     },
   ];
 
-  // Section 3: Architecture
-  const routes = parseResults.flatMap((r) => r.routes);
-  const models = parseResults.flatMap((r) => r.models);
-  const middlewareFiles = parseResults
-    .filter((r) => r.path.toLowerCase().includes('middleware'))
-    .map((r) => r.path);
-  const controllerFiles = parseResults
-    .filter((r) => r.path.toLowerCase().includes('controller'))
-    .map((r) => r.path);
-  const serviceFiles = parseResults
-    .filter((r) => r.path.toLowerCase().includes('service'))
-    .map((r) => r.path);
+  if (understanding) {
+    archBlocks.unshift({
+      label: 'ai_interpretation',
+      heading: `Architectural Style: ${understanding.architectureStyle}`,
+      text: `${understanding.architectureOverview}${understanding.architecturalPatterns.length ? ` Patterns observed: ${understanding.architecturalPatterns.join('; ')}.` : ''}`,
+      evidenceIds: understanding.evidenceIds.slice(0, 4),
+    });
+    if (understanding.moduleResponsibilities.length > 0) {
+      archBlocks.push({
+        label: 'ai_interpretation',
+        heading: 'Key Module Responsibilities',
+        text: `Mapped responsibilities for ${understanding.moduleResponsibilities.length} high-impact module(s) from verified repository context.`,
+        evidenceIds: understanding.moduleResponsibilities.flatMap((m) => m.evidenceIds).slice(0, 6),
+        items: understanding.moduleResponsibilities.map((m) => ({
+          module: m.modulePath,
+          responsibility: m.responsibility,
+        })),
+      });
+    }
+  }
 
-  const archBlocks: ReportBlock[] = [
+  // =========================================================================
+  // SECTION 4: DEPENDENCY ANALYSIS
+  // =========================================================================
+  const highlyConnected = importantFiles.filter((f) => f.fanIn > 0 || f.fanOut > 0).slice(0, 12);
+  const depBlocks: ReportBlock[] = [
     {
       label: 'detected',
-      heading: 'Architectural Layers',
-      text: `Detected ${routes.length} route/UI route registration(s), ${models.length} data model(s)/repository(ies), ${controllerFiles.length} controller file(s), ${serviceFiles.length} service file(s), and ${middlewareFiles.length} middleware file(s).`,
-      items: [
-        {
-          layer: 'Frontend',
-          detected:
-            detection.frameworks
-              .filter((f) => ['React', 'React Router', 'Next.js'].includes(f))
-              .join(', ') || 'Not detected',
-        },
-        {
-          layer: 'Backend / API',
-          detected:
-            detection.frameworks
-              .filter((f) => ['Express', 'Spring Boot', 'Fastify', 'NestJS'].includes(f))
-              .join(', ') || 'Not detected',
-        },
-        {
-          layer: 'Database / Models',
-          detected:
-            models.length > 0
-              ? models.map((m) => `${m.name} (${m.framework})`).join(', ')
-              : 'Not detected',
-        },
-        {
-          layer: 'HTTP Routes',
-          detected:
-            routes.filter((r) => r.framework !== 'react-router').length > 0
-              ? routes
-                  .filter((r) => r.framework !== 'react-router')
-                  .slice(0, 15)
-                  .map((r) => `${r.method} ${r.fullPath}`)
-                  .join(', ')
-              : 'Not detected',
-        },
-        {
-          layer: 'Authentication & Middleware',
-          detected: middlewareFiles.length > 0 ? middlewareFiles.join(', ') : 'Not detected',
-        },
-        {
-          layer: 'Scheduled Jobs',
-          detected:
-            parseResults
-              .filter((r) => r.isScheduledJob)
-              .map((r) => r.path)
-              .join(', ') || 'Not detected',
-        },
-      ],
+      heading: 'Dependency Graph & Coupling Metrics',
+      text: `Indexed ${nonContainsEdges.length} structural relationship edge(s), ${detection.dependencies.length} declared manifest dependency(ies), ${externalPackages.length} imported external package(s), and ${graph.cycles.length} circular import cycle(s) (Tarjan SCC). High fan-in modules carry the largest reverse-impact blast radius.`,
+      ...(highlyConnected.length > 0 ? { items: highlyConnected } : {}),
     },
+    graph.cycles.length > 0
+      ? {
+          label: 'detected',
+          heading: 'Circular Dependencies Detected',
+          text: `Detected ${graph.cycles.length} strongly connected import cycle(s) that increase tight coupling and complicate refactoring.`,
+          items: graph.cycles.map((c) => ({
+            cycleId: c.id,
+            files: c.filePaths.join(' <-> '),
+          })),
+        }
+      : {
+          label: 'detected',
+          heading: 'Circular Dependencies',
+          text: 'No circular file-to-file import cycles detected among AST-parsed modules.',
+        },
   ];
 
-  // Section 4: Codebase
-  const externalPackages = graph.nodes.filter((n) => n.nodeKind === 'external').map((n) => n.name);
-  const todoFindings = findings.filter((f) => f.ruleId === 'IMP-01');
-  const unusedFindings = findings.filter((f) => f.ruleId === 'MNT-04');
-  const dupFindings = findings.filter((f) => f.ruleId === 'MNT-02');
-  const codebaseBlocks: ReportBlock[] = [
-    {
+  if (detection.dependencies.length > 0) {
+    depBlocks.push({
       label: 'detected',
-      heading: 'Important Files (Fan-in, Fan-out & Entry Reachability)',
-      text:
-        importantFiles.length > 0
-          ? `Ranked top ${importantFiles.length} file(s) from ${parseResults.length} parsed source file(s). Unresolved static calls: ${coverage.unresolvedCalls}.`
-          : 'Insufficient evidence: no supported source files were parsed.',
-      items: importantFiles,
-    },
-    {
-      label: 'detected',
-      heading: 'Symbols, Dependencies & Structural Indicators',
-      text: `Extracted ${allSymbols.length} symbol(s), ${graph.edges.length} graph edge(s), ${externalPackages.length} external package reference(s), ${graph.cycles.length} circular import cycle(s), ${dupFindings.length} duplicated block(s), ${unusedFindings.length} possibly unused export(s), and ${todoFindings.length} TODO/FIXME/stub indicator(s).`,
-      items: topComplexFunctions.map((fn) => ({
-        symbol: fn.name,
-        path: `${fn.path}:${fn.line}`,
-        cyclomaticComplexity: fn.complexity,
+      heading: 'Declared Package Dependencies',
+      text: `Extracted ${detection.dependencies.length} package dependency(ies) from repository manifests.`,
+      items: detection.dependencies.slice(0, 20).map((d) => ({
+        package: d.name,
+        version: d.exactVersion ?? d.version,
+        ecosystem: d.ecosystem,
+        scope: d.dev ? 'dev/test' : 'runtime',
       })),
+    });
+  }
+
+  if (understanding?.dependencyObservations) {
+    depBlocks.push({
+      label: 'ai_interpretation',
+      heading: 'Dependency & Coupling Assessment',
+      text: understanding.dependencyObservations,
+      evidenceIds: understanding.evidenceIds.slice(0, 4),
+    });
+  }
+
+  // =========================================================================
+  // SECTION 5: CODE QUALITY
+  // =========================================================================
+  const testFiles = parseResults.filter((r) => r.isTestFile);
+  const dupFindings = findings.filter((f) => f.ruleId === 'MNT-02');
+  const unusedFindings = findings.filter((f) => f.ruleId === 'MNT-04');
+  const todoFindings = findings.filter((f) => f.ruleId === 'IMP-01');
+  const relFindings = findings.filter((f) => f.ruleId.startsWith('REL-'));
+
+  const qualityBlocks: ReportBlock[] = [
+    {
+      label: 'detected',
+      heading: 'Complexity, Duplication & Maintainability Metrics',
+      text: `Evaluated ${allSymbols.length} symbol(s) across ${parseResults.length} parsed file(s). Detected ${dupFindings.length} duplicated block finding(s), ${unusedFindings.length} possibly unused export(s), ${relFindings.length} error-handling/validation finding(s), and ${todoFindings.length} TODO/FIXME/stub indicator(s).`,
+      ...(topComplexFunctions.length > 0
+        ? {
+            items: topComplexFunctions.map((fn) => ({
+              symbol: fn.name,
+              location: `${fn.path}:${fn.line}`,
+              cyclomaticComplexity: fn.complexity,
+            })),
+          }
+        : {}),
+    },
+    {
+      label: 'detected',
+      heading: 'Testability Indicators (No Runtime Execution)',
+      text:
+        testFiles.length > 0
+          ? `Identified ${testFiles.length} test file(s)${detection.testFrameworks.length ? ` using ${detection.testFrameworks.join(', ')}` : ''}. Runtime test execution and code coverage percentages were NOT measured.`
+          : 'No automated test files were detected in the analyzed scope. Runtime test coverage was NOT measured.',
+      ...(testFiles.length > 0
+        ? {
+            items: testFiles.slice(0, 15).map((tf) => ({ testFile: tf.path, lines: tf.lineCount })),
+          }
+        : {}),
     },
   ];
 
-  // Section 5: Security
+  if (assessment) {
+    qualityBlocks.push(
+      {
+        label: 'ai_interpretation',
+        heading: 'AI Code Quality & Organization Review',
+        text: assessment.codeQualitySummary,
+        evidenceIds: assessment.evidenceIds.slice(0, 4),
+      },
+      {
+        label: 'ai_interpretation',
+        heading: 'Error Handling & Input Validation Review',
+        text: assessment.errorHandlingAndValidation,
+        evidenceIds: assessment.evidenceIds.slice(0, 4),
+      },
+    );
+  }
+
+  // =========================================================================
+  // SECTION 6: SECURITY ASSESSMENT
+  // =========================================================================
   const secFindings = findings.filter((f) => f.ruleId.startsWith('SEC-'));
+  const aiSecFindings = aiFindings.filter((f) => f.category === 'security');
   const secBlocks: ReportBlock[] = [
     {
       label: 'detected',
-      heading: 'Security Scope & Advisory Status',
-      text: `${MANDATORY_STATIC_DISCLAIMER} Dependency advisory lookup (OSV.dev): ${osvStatus.performed ? 'Performed' : `Not performed (${osvStatus.note ?? 'unavailable'})`}.`,
+      heading: 'Static Security Scope & Limitations',
+      text: `${MANDATORY_STATIC_DISCLAIMER} Dependency advisory lookup (OSV.dev): ${osvStatus.performed ? 'Performed' : `Not performed (${osvStatus.note ?? 'unavailable'})`}. Static rules detect concrete patterns (hardcoded secrets, committed .env files, wildcard CORS with credentials, unauthenticated mutating routes, unsafe eval/exec/SQL concatenation, known vulnerable exact versions) but cannot verify runtime auth enforcement, network configuration, or business-logic flaws.`,
     },
-    secFindings.length > 0
+    secFindings.length > 0 || aiSecFindings.length > 0
       ? {
           label: 'detected',
-          heading: 'Security Findings',
-          text: `Detected ${secFindings.length} security finding(s) (${secFindings.filter((f) => f.status === 'confirmed').length} Confirmed in source, ${secFindings.filter((f) => f.status === 'potential').length} Potential risk).`,
-          evidenceIds: secFindings.flatMap((f) => f.evidenceIds),
-          items: secFindings.map((f) => ({
-            ruleId: f.ruleId,
-            severity: f.severity,
-            certainty: f.status === 'confirmed' ? 'Confirmed in source' : 'Potential risk',
-            title: f.title,
-            files: f.affectedFiles.join(', '),
-          })),
+          heading: 'Identified Security Findings',
+          text: `Detected ${secFindings.length} deterministic security finding(s) and ${aiSecFindings.length} AI-interpreted security observation(s).`,
+          evidenceIds: [
+            ...secFindings.flatMap((f) => f.evidenceIds),
+            ...aiSecFindings.flatMap((f) => f.evidenceIds),
+          ].slice(0, 10),
+          items: [
+            ...secFindings.map((f) => ({
+              source: f.ruleId,
+              severity: f.severity.toUpperCase(),
+              method: 'Deterministic rule',
+              title: f.title,
+              files: f.affectedFiles.join(', ') || 'repository',
+            })),
+            ...aiSecFindings.map((f) => ({
+              source: 'AI-SEC',
+              severity: f.severity.toUpperCase(),
+              method:
+                f.analysisMethod === 'ai_interpreted' ? 'AI-interpreted' : 'Unverified hypothesis',
+              title: f.title,
+              files: f.affectedFiles.join(', ') || 'repository',
+            })),
+          ],
         }
       : {
           label: 'unknown',
           heading: 'Security Findings',
-          text: `Not detected from the ${coverage.rulesRun} static rules that ran. Absence of findings does not confirm the repository is secure.`,
+          text: `No security findings triggered by the ${coverage.rulesRun} deterministic rules that ran. Absence of static findings does NOT confirm the repository is secure.`,
         },
   ];
+  if (assessment?.securityAssessment) {
+    secBlocks.push({
+      label: 'ai_interpretation',
+      heading: 'AI Security Posture Analysis',
+      text: assessment.securityAssessment,
+      evidenceIds: assessment.evidenceIds.slice(0, 4),
+    });
+  }
 
-  // Section 6: Testing and Reliability
-  const testFiles = parseResults.filter((r) => r.isTestFile);
-  const relTestFindings = findings.filter(
-    (f) => f.ruleId.startsWith('REL-') || f.ruleId.startsWith('TST-'),
-  );
-  const testBlocks: ReportBlock[] = [
+  // =========================================================================
+  // SECTION 7: PERFORMANCE ASSESSMENT
+  // =========================================================================
+  const aiPerfFindings = aiFindings.filter((f) => f.category === 'performance');
+  const perfBlocks: ReportBlock[] = [
     {
       label: 'detected',
-      heading: 'Test Coverage Indicators',
-      text:
-        testFiles.length > 0
-          ? `Detected ${testFiles.length} test file(s) using ${detection.testFrameworks.join(', ') || 'detected test patterns'}. Tests were not executed.`
-          : 'Not detected: no test files were identified in the analyzed scope. Tests were not executed.',
-      items: testFiles.slice(0, 20).map((tf) => ({ path: tf.path, lines: tf.lineCount })),
-    },
-    relTestFindings.length > 0
-      ? {
-          label: 'detected',
-          heading: 'Error Handling, Validation & Untested Module Indicators',
-          text: `Identified ${relTestFindings.length} reliability/testing finding(s).`,
-          evidenceIds: relTestFindings.flatMap((f) => f.evidenceIds),
-          items: relTestFindings.map((f) => ({
-            ruleId: f.ruleId,
-            severity: f.severity,
-            title: f.title,
-            files: f.affectedFiles.join(', '),
-          })),
-        }
-      : {
-          label: 'unknown',
-          heading: 'Reliability Indicators',
-          text: 'No reliability findings triggered by the rules that ran.',
-        },
-  ];
-
-  // Section 7: Final Assessment
-  const finalBlocks: ReportBlock[] = [
-    {
-      label: 'detected',
-      heading: 'Findings Breakdown by Severity',
-      text: `Critical: ${sevCounts.critical}, High: ${sevCounts.high}, Medium: ${sevCounts.medium}, Low: ${sevCounts.low}. No single numeric quality score is assigned in v1.`,
-      evidenceIds: findings.slice(0, 30).flatMap((f) => f.evidenceIds),
+      heading: 'Static Performance Scope Notice',
+      text: 'CodeAtlas performs static source analysis only and does NOT execute benchmarks, profiling, or load tests. All performance observations below are strictly inferred from static code patterns (complexity hotspots, I/O patterns, synchronous calls, or architectural coupling).',
     },
   ];
-  if (aiAssessment) {
-    for (const c of aiAssessment.strengths) finalBlocks.push(claimToBlock(c, 'Strength'));
-    for (const c of aiAssessment.weaknesses) finalBlocks.push(claimToBlock(c, 'Weakness'));
-    for (const c of aiAssessment.roadmap) finalBlocks.push(claimToBlock(c, 'Roadmap'));
+  if (assessment?.performanceAssessment) {
+    perfBlocks.push({
+      label: 'ai_interpretation',
+      heading: 'Statically Identifiable Performance Risks & Optimizations',
+      text: assessment.performanceAssessment,
+      evidenceIds: assessment.evidenceIds.slice(0, 4),
+      ...(aiPerfFindings.length > 0
+        ? {
+            items: aiPerfFindings.map((f) => ({
+              severity: f.severity.toUpperCase(),
+              finding: f.title,
+              files: f.affectedFiles.join(', ') || '—',
+              suggestion: f.suggestedResolution,
+            })),
+          }
+        : {}),
+    });
   } else {
-    finalBlocks.push({
+    perfBlocks.push({
       label: 'unknown',
-      heading: 'AI Assessment Unavailable',
-      text: 'AI explanation unavailable. Review the prioritized recommendations in the Improvements tab for deterministic remediation steps.',
+      heading: 'Performance Pattern Assessment',
+      text:
+        topComplexFunctions.length > 0
+          ? `Highest cyclomatic complexity hotspot: ${topComplexFunctions[0]!.name} (${topComplexFunctions[0]!.path}:${topComplexFunctions[0]!.line}, complexity ${topComplexFunctions[0]!.complexity}). Enable the hybrid AI provider for deeper static performance-pattern review.`
+          : 'INSUFFICIENT EVIDENCE: no AST complexity hotspots or AI performance analysis available.',
+    });
+  }
+
+  // =========================================================================
+  // SECTION 8: TECHNICAL DEBT
+  // =========================================================================
+  const debtFindings = findings.filter(
+    (f) =>
+      f.ruleId.startsWith('MNT-') || f.ruleId.startsWith('IMP-') || f.ruleId.startsWith('TST-'),
+  );
+  const debtBlocks: ReportBlock[] = [
+    {
+      label: 'detected',
+      heading: 'Structural & Maintainability Debt Indicators',
+      text: `Detected ${debtFindings.length} maintainability/testing/stub indicator(s), ${graph.cycles.length} circular dependency cycle(s), and ${coverage.unresolvedCalls} unresolved static call(s).`,
+      ...(debtFindings.length > 0
+        ? {
+            evidenceIds: debtFindings.flatMap((f) => f.evidenceIds).slice(0, 8),
+            items: debtFindings.slice(0, 12).map((f) => ({
+              ruleId: f.ruleId,
+              severity: f.severity.toUpperCase(),
+              title: f.title,
+              files: f.affectedFiles.join(', ') || 'repository',
+            })),
+          }
+        : {}),
+    },
+  ];
+  if (assessment?.technicalDebtAssessment) {
+    debtBlocks.push({
+      label: 'ai_interpretation',
+      heading: 'Architectural Weaknesses, Trade-offs & Refactoring Opportunities',
+      text: assessment.technicalDebtAssessment,
+      evidenceIds: assessment.evidenceIds.slice(0, 4),
+    });
+  }
+
+  // =========================================================================
+  // SECTION 9: AI ENGINEERING ASSESSMENT
+  // =========================================================================
+  const aiAssessBlocks: ReportBlock[] = [
+    {
+      label: 'detected',
+      heading: 'Hybrid Analysis Summary & Findings Breakdown',
+      text: `Findings totals — Critical: ${sevCounts.critical}, High: ${sevCounts.high}, Medium: ${sevCounts.medium}, Low: ${sevCounts.low} (${findings.length} deterministic rule findings + ${aiFindings.length} AI-interpreted findings). AI Provider: ${hybridAi?.provider ?? 'null'} (${hybridAi?.model ?? 'none'}), Status: ${aiStatus}.`,
+    },
+  ];
+
+  if (assessment) {
+    if (assessment.strengths.length > 0) {
+      aiAssessBlocks.push({
+        label: 'ai_interpretation',
+        heading: 'Key Engineering Strengths',
+        text: assessment.strengths.join(' '),
+        evidenceIds: assessment.evidenceIds.slice(0, 4),
+        items: assessment.strengths.map((s, i) => ({ '#': String(i + 1), strength: s })),
+      });
+    }
+    if (assessment.weaknesses.length > 0) {
+      aiAssessBlocks.push({
+        label: 'ai_interpretation',
+        heading: 'Key Engineering Weaknesses',
+        text: assessment.weaknesses.join(' '),
+        evidenceIds: assessment.evidenceIds.slice(0, 4),
+        items: assessment.weaknesses.map((w, i) => ({ '#': String(i + 1), weakness: w })),
+      });
+    }
+    if (assessment.prioritizedRoadmap.length > 0) {
+      aiAssessBlocks.push({
+        label: 'ai_interpretation',
+        heading: 'Prioritized Engineering Roadmap',
+        text: 'Recommended engineering sequence grounded in verified repository findings:',
+        evidenceIds: assessment.evidenceIds.slice(0, 4),
+        items: assessment.prioritizedRoadmap.map((step, i) => ({
+          priority: `P${i + 1}`,
+          action: step,
+        })),
+      });
+    }
+  } else {
+    aiAssessBlocks.push({
+      label: 'unknown',
+      heading: 'AI Engineering Assessment Unavailable',
+      text: hybridAi?.errors.length
+        ? `AI provider (${hybridAi.provider}/${hybridAi.model}) did not complete: ${hybridAi.errors[0]}. All deterministic static analysis, dependency graphs, execution flows, and rule findings above remain complete.`
+        : 'AI explanation is disabled (AI_PROVIDER=null). Configure Ollama (local Qwen) or Gemini (production) to enable hybrid AI engineering and product intelligence.',
     });
   }
 
   const sections: ReportSection[] = [
     {
-      key: 'executive_summary',
-      title: '1. Executive Summary',
-      source: aiSummary ? 'ai_over_verified_facts' : 'deterministic',
-      blocks: execBlocks,
-      evidenceIds: execBlocks.flatMap((b) => b.evidenceIds ?? []),
-    },
-    {
       key: 'repository_overview',
-      title: '2. Repository Overview',
+      title: '1. Repository Overview',
       source: 'deterministic',
       blocks: overviewBlocks,
       evidenceIds: [],
     },
     {
-      key: 'architecture',
-      title: '3. Architecture',
-      source: 'hybrid',
-      blocks: archBlocks,
-      evidenceIds: [],
+      key: 'project_understanding',
+      title: '2. Project Understanding',
+      source: understanding ? 'hybrid' : 'deterministic',
+      blocks: understandingBlocks,
+      evidenceIds: understandingBlocks.flatMap((b) => b.evidenceIds ?? []),
     },
     {
-      key: 'codebase',
-      title: '4. Codebase',
-      source: 'deterministic',
-      blocks: codebaseBlocks,
-      evidenceIds: [],
+      key: 'architecture',
+      title: '3. Architecture Analysis',
+      source: understanding ? 'hybrid' : 'deterministic',
+      blocks: archBlocks,
+      evidenceIds: archBlocks.flatMap((b) => b.evidenceIds ?? []),
+    },
+    {
+      key: 'dependency_analysis',
+      title: '4. Dependency Analysis',
+      source: understanding ? 'hybrid' : 'deterministic',
+      blocks: depBlocks,
+      evidenceIds: depBlocks.flatMap((b) => b.evidenceIds ?? []),
+    },
+    {
+      key: 'code_quality',
+      title: '5. Code Quality',
+      source: assessment ? 'hybrid' : 'deterministic',
+      blocks: qualityBlocks,
+      evidenceIds: qualityBlocks.flatMap((b) => b.evidenceIds ?? []),
     },
     {
       key: 'security',
-      title: '5. Security',
-      source: 'deterministic',
+      title: '6. Security Assessment',
+      source: assessment ? 'hybrid' : 'deterministic',
       blocks: secBlocks,
-      evidenceIds: secFindings.flatMap((f) => f.evidenceIds),
+      evidenceIds: secBlocks.flatMap((b) => b.evidenceIds ?? []),
     },
     {
-      key: 'testing_reliability',
-      title: '6. Testing and Reliability',
-      source: 'deterministic',
-      blocks: testBlocks,
-      evidenceIds: relTestFindings.flatMap((f) => f.evidenceIds),
+      key: 'performance',
+      title: '7. Performance Assessment',
+      source: assessment ? 'ai_over_verified_facts' : 'deterministic',
+      blocks: perfBlocks,
+      evidenceIds: perfBlocks.flatMap((b) => b.evidenceIds ?? []),
     },
     {
-      key: 'final_assessment',
-      title: '7. Final Assessment',
-      source: aiAssessment ? 'ai_over_verified_facts' : 'deterministic',
-      blocks: finalBlocks,
-      evidenceIds: findings.flatMap((f) => f.evidenceIds),
+      key: 'technical_debt',
+      title: '8. Technical Debt',
+      source: assessment ? 'hybrid' : 'deterministic',
+      blocks: debtBlocks,
+      evidenceIds: debtBlocks.flatMap((b) => b.evidenceIds ?? []),
+    },
+    {
+      key: 'ai_engineering_assessment',
+      title: '9. AI Engineering Assessment',
+      source: assessment ? 'ai_over_verified_facts' : 'deterministic',
+      blocks: aiAssessBlocks,
+      evidenceIds: aiAssessBlocks.flatMap((b) => b.evidenceIds ?? []),
     },
   ];
 
@@ -441,6 +702,9 @@ export function assembleReport(input: {
     sections,
     charts,
     aiStatus,
+    aiProvider: hybridAi?.provider ?? 'null',
+    aiModel: hybridAi?.model ?? 'none',
+    aiErrors: hybridAi?.errors ?? [],
     droppedAiClaims,
     limitations,
   };

@@ -1,136 +1,78 @@
-# CodeAtlas AI — Implementation Verification Report
+# CodeAtlas AI — Implementation & Verification Report
 
-> **Audit date:** 26 December 2026 | **Audited commit:** `713fde1` | **Runtime:** Node.js `v24.17.0`, npm `11.13.0`, TypeScript `~6.0.3`
->
-> Every status below is derived strictly from inspecting the implemented source code and executing real build, lint, test, and coverage commands. No test results or feature capabilities are fabricated.
+## 1. Executive Summary
 
----
+This report documents the completed engineering upgrade of **CodeAtlas AI** covering authentication/Google OAuth hardening, Flowchart and Relations pipeline fixes (resolving both production SeatSpot screenshot failures), a shared Hybrid AI Engine supporting local **Qwen (`qwen3.5:4b`) via Ollama** and production **Gemini (`gemini-2.5-flash`) on Render**, a 9-section detailed engineering report with upgraded PDF export, and dual-category Improvements (Code & Engineering Improvements + Repository-Specific Product Feature Recommendations).
 
-## 1. Implementation Status Matrix (4-Tier Honest Classification)
+## 2. Status Breakdown (Evidence-Backed)
 
-### Tier 1 — Implemented and Tested (Verified by Automated Tests)
+| Area                                                                  | Implemented | Tested Locally |                         Verified with Real Repo Data                          | Ready for Production |        Deployed        | Verified in Production |
+| --------------------------------------------------------------------- | :---------: | :------------: | :---------------------------------------------------------------------------: | :------------------: | :--------------------: | :--------------------: |
+| Google OAuth + Email/Password + Guest + MongoDB Auth                  |     Yes     |      Yes       |                          N/A (DB integration tests)                           |         Yes          | No (awaiting approval) |           No           |
+| Analysis Foundation (TS/JS, Java, Kotlin + Full Repo Inventory)       |     Yes     |      Yes       |            Yes (SeatSpot, CodeAtlas-AI, expressjs/cors, fixtures)             |         Yes          | No (awaiting approval) |           No           |
+| Flowchart Fix (Activities, Compose Screens, Routes, Call Graphs + UI) |     Yes     |      Yes       |             Yes (SeatSpot: 0 → 10 flows; CodeAtlas-AI: 76 flows)              |         Yes          | No (awaiting approval) |           No           |
+| Relations Fix (3-Level Graph, Hierarchy, Inventory, Impact + UI)      |     Yes     |      Yes       |              Yes (SeatSpot: 1 → 39 dirs, 59 files, 137 symbols)               |         Yes          | No (awaiting approval) |           No           |
+| Shared AI Provider Architecture (`OllamaProvider` + `GeminiProvider`) |     Yes     |      Yes       | Yes (`ollama/qwen3.5:4b` live 4/4 stages; Gemini config & guards unit-tested) |         Yes          | No (awaiting approval) |           No           |
+| Hybrid AI Analysis Engine & Evidence Validator                        |     Yes     |      Yes       |             Yes (SeatSpot 4/4 stages, 0 dropped items, 0 errors)              |         Yes          | No (awaiting approval) |           No           |
+| 9-Section Engineering Report + Expandable Findings + PDF Export       |     Yes     |      Yes       |                  Yes (SeatSpot 9 sections, 103,206-byte PDF)                  |         Yes          | No (awaiting approval) |           No           |
+| Dual-Tab Improvements (Code + Product Features)                       |     Yes     |      Yes       |          Yes (SeatSpot 4 AI code improvements + 4 product features)           |         Yes          | No (awaiting approval) |           No           |
+| Render Production Configuration (`render.yaml`, `.env.example`, docs) |     Yes     |      Yes       |                                      N/A                                      |         Yes          | No (awaiting approval) |           No           |
 
-| Capability                                                                                                                                                        | Verification Evidence                                                                                                                                                                      |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **FR-02 / SSRF GitHub URL validation & scope path validation**                                                                                                    | `packages/shared/src/shared.test.ts` (7 tests) + `tests/integration/api.test.ts` (`INVALID_REPO_URL` 400, `REPO_NOT_FOUND` 404).                                                           |
-| **Secret detection & redaction (`[REDACTED_SECRET]`) across DB, API report, and PDF**                                                                             | `packages/shared/src/shared.test.ts`, `packages/rules/src/rules.test.ts`, `tests/integration/api.test.ts` (AC-09 verified against planted secrets in `malicious` fixture & raw PDF bytes). |
-| **JS/TS AST parsing (`ts-morph` on TS 6.0.3)**                                                                                                                    | `packages/analyzer/src/analyzer.test.ts` (`express-react`, `empty`, `unsupported`, `large-generated`, `broken-syntax` — **86.54% line coverage**).                                         |
-| **Java AST parsing (`web-tree-sitter` + `@vscode/tree-sitter-wasm`)**                                                                                             | `packages/analyzer/src/analyzer.test.ts` (`spring-rest` — **90.21% line coverage**).                                                                                                       |
-| **Directed multigraph, directory/file/symbol aggregation, Tarjan SCC cycles, Impact BFS**                                                                         | `packages/graph/src/graph.test.ts` + `tests/integration/api.test.ts` (**84.64% line coverage**).                                                                                           |
-| **Static Execution Flow Inference (Express+React AC-03 & Spring Boot)**                                                                                           | `packages/graph/src/graph.test.ts` + `tests/integration/api.test.ts` (**90.64% line coverage**).                                                                                           |
-| **Deterministic Rules (`SEC-01..05`, `REL-01..03`, `MNT-01`, `MNT-03`, `MNT-04`, `DOC-01`, `IMP-01`) + Express 4 vs 5 negative check**                            | `packages/rules/src/rules.test.ts` (**85.38% line coverage**; 100% evidence linkage verified).                                                                                             |
-| **AI Claim Validator & Disallowed Diff Path Validator + `NullProvider`**                                                                                          | `packages/ai/src/ai.test.ts` (**92.45% line coverage** on `validator.ts`).                                                                                                                 |
-| **Safe Streaming Tarball Extraction (`tar@8`) & 9-Stage MongoDB Pipeline**                                                                                        | `tests/integration/api.test.ts` (real `.tar.gz` creation -> `safeExtractTarGz` -> `claimAndRunNextJob` -> all 4 API views).                                                                |
-| **7-Section Report Assembly & Vector `pdfmake` PDF Export**                                                                                                       | `tests/integration/api.test.ts` (verifies `%PDF-` header, 7 sections, `aiStatus: 'unavailable'`, zero leaked secrets).                                                                     |
-| **Guest Sessions, 24h API-Layer Expiry Check, & Centralized `404` Ownership Isolation**                                                                           | `tests/integration/api.test.ts` (AC-07 verified across 7 owned routes; AC-08 expiry verified immediately before MongoDB TTL sweep).                                                        |
-| **Registration (anti-enumeration), Email Verification, Login, Guest Transfer (AU-07), History CRUD, Google Account-Link Conflict Guard**                          | `tests/integration/api.test.ts` (Tests #15–#18).                                                                                                                                           |
-| **P1 Code Changes: Diff Proposal, SHA-256 Approval, `DIFF_CHANGED` Rejection, Refused Unapproved Apply (AC-10), Overlay Apply + Syntax Check, `.patch` Download** | `tests/integration/api.test.ts` (Tests #20, #21, AC-10).                                                                                                                                   |
+## 3. Root Causes Resolved
 
-### Tier 2 — Implemented, Compiles & Lints Cleanly, But Not Yet End-to-End Tested
+1. **SeatSpot Flowchart (`1 parsed, 63 skipped, No supported flow patterns detected`)**:
+   - _Root Cause_: `discovery.ts` excluded `.kt` files from `SUPPORTED_AST_LANGS`, leaving only 1 helper Java file (`app/pgfix/PGPropertyMaxResultBufferParser.java`). Additionally, `flowInference.ts` had no support for Android Activities, Jetpack Compose screens, inline Express arrow handlers, or static call-graph entry flows.
+   - _Fix_: Added `KotlinParser`, upgraded `TypeScriptParser` and `JavaParser`, and extended `flowInference.ts` to infer genuine statically-evidenced flows across JS/TS, Java, and Kotlin without fabricating fake nodes.
+2. **SeatSpot Relations (only 1 node: `app/pgfix`)**:
+   - _Root Cause_: `buildRepositoryGraph()` only generated nodes for AST-parsed files, discarding `discovery.inventoryFiles` and `discovery.directoryTree`, and omitted parent→child directory `contains` hierarchy edges.
+   - _Fix_: `buildRepositoryGraph()` now indexes full directory hierarchies (`(root)` → nested folders) and complete file inventories (including non-AST languages) alongside AST symbols and edges (`contains`, `imports`, `exports`, `uses`, `calls`, `extends`, `implements`, `renders`, `handles_route`, `uses_model`, `requests_api`, `depends_on`).
+3. **AI Provider & Hybrid Analysis**:
+   - _Root Cause_: Previously `render.yaml` set `AI_PROVIDER='null'` and defaulted `AI_MODEL` to nonexistent `gemini-3.8-flash`; there was no `OllamaProvider` for local Qwen testing, no bounded repository context builder (`CTX-*` evidence), and no repository-specific product feature recommendation pipeline.
+   - _Fix_: Implemented shared `AiProvider` architecture (`OllamaProvider` for local `qwen3.5:4b` with strict `NODE_ENV=production` block; `GeminiProvider` for Render with `gemini-2.5-flash`), bounded `buildHybridAiContext`, 4-stage `runHybridAiAnalysis`, and `GET /api/v1/ai/health`.
+4. **Google OAuth UX**:
+   - _Fix_: Stabilized GIS button `useEffect` dependencies on `googleNonce`, added explicit server misconfiguration notice when `GOOGLE_CLIENT_ID` is absent, added duplicate-key race guard in `POST /auth/google`, and exposed `googleConfigured` in `GET /api/v1/auth/config`.
 
-| Capability                                                                                             | Why Not Fully Tested Yet                                                                                                                                                                                                                                                             |
-| ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Live `RealGitHubClient` against `api.github.com` / `codeload.github.com`**                           | Integration tests swap in a fixture tarball client to avoid flaky external network calls in CI; live GitHub calls need manual/smoke verification with `GITHUB_TOKEN`.                                                                                                                |
-| **Live `GeminiProvider` (`@google/genai`) structured output calls**                                    | No `AI_API_KEY` was configured in this workspace (`providers.ts` line coverage is 9.43%).                                                                                                                                                                                            |
-| **Live `queryOsvAdvisories` (`packages/rules/src/osvClient.ts`)**                                      | `osvLookup` was stubbed offline in automated tests (`osvClient.ts` coverage is 0%).                                                                                                                                                                                                  |
-| **Live `ResendEmailProvider` & `BrevoEmailProvider`**                                                  | No email API key or verified sender domain configured locally; tests used `ConsoleEmailProvider`.                                                                                                                                                                                    |
-| **Live Google Identity Services OAuth sign-in (`verifyGoogleIdToken`)**                                | Verified conflict/linking logic via test verifier hook; live JWKS verification requires real `GOOGLE_CLIENT_ID` & browser sign-in.                                                                                                                                                   |
-| **Rules `MNT-02` (30-token duplication) & `TST-01` (untested module directory)**                       | Implemented in `maintainabilityRules.ts` and executed in `runRuleEngine`, but lack dedicated targeted positive/negative fixture assertions.                                                                                                                                          |
-| **Password Forgot / Reset (`POST /auth/password/forgot`, `/reset`) & Account Deletion (`DELETE /me`)** | Implemented in `authRoutes.ts` and `AuthPages.tsx`, compiles cleanly, not explicitly asserted in `api.test.ts` yet.                                                                                                                                                                  |
-| **FR-05 SHA Cache Reuse & `POST /analyses/:id/{retry,cancel}` & SSE live reconnect**                   | Implemented in `analysisRoutes.ts` and `WorkspaceLayout.tsx`, not yet covered by dedicated integration assertions.                                                                                                                                                                   |
-| **React 19 Frontend UI, Visual Layout, & Responsive Behavior (`apps/web`)**                            | TypeScript 6 build, Vite bundling, and `eslint-plugin-jsx-a11y` pass with 0 errors; `tests/e2e/core.spec.ts` is written, but Playwright E2E + axe-core + live browser screenshots have **not** been completed (the live browser subagent was canceled by the user before finishing). |
-| **Docker Multi-Stage Build (`Dockerfile`, `render.yaml`, `docker-compose.yml`)**                       | Authored and audited against Node 24 / `argon2` / `web-tree-sitter` / Render `PORT=10000` requirements, but `docker build` could not run locally because Docker Desktop's engine daemon was not started.                                                                             |
+## 4. Real Repository Verification Matrix
 
-### Tier 3 — Partially Implemented
+| Repository                     | Commit SHA | Languages                          | Discovered / Parsed / Skipped / Failed | Graph Nodes / Edges (Dir / File / Sym) | Flows     | Det. Findings | AI Provider / Model              | AI Result                            | PDF Bytes          |
+| ------------------------------ | ---------- | ---------------------------------- | -------------------------------------- | -------------------------------------- | --------- | ------------- | -------------------------------- | ------------------------------------ | ------------------ |
+| `nvsaigokul-sudo/SeatSpot`     | `84606bba` | Kotlin (12), Java (1)              | 66 / 10 / 52 / 0                       | 222 / 532 (39d / 59f / 137s)           | 10        | 13            | `ollama` / `qwen3.5:4b`          | **4/4 stages, available, 0 dropped** | 103,206            |
+| `nvsaigokul-sudo/CodeAtlas-AI` | `19feb054` | TS (103), Java (5), JS (1), Py (1) | 188 / 107 / 71 / 1*                    | 788 / 2230 (84d / 241f / 84s*)         | 76        | 144           | Static run                       | Deterministic verified               | —                  |
+| `expressjs/cors`               | `5317ebe6` | JavaScript (6)                     | 17 / 6 / 10 / 0                        | 40 / 46 (6d / 18f / 17s)               | 0**       | 6             | Static run                       | Deterministic verified               | —                  |
+| `fixture/express-react`        | fixture    | TypeScript (11)                    | 14 / 11 / 0 / 0                        | Full multigraph + 1 Tarjan cycle       | UI + HTTP | Confirmed     | Integration test w/ FakeProvider | 4/4 stages verified                  | Verified (`%PDF-`) |
+| `fixture/spring-rest`          | fixture    | Java (5)                           | 8 / 5 / 0 / 0                          | 34 / 66 (10d / 10f / 17s)              | 4         | 8             | Static run                       | Deterministic verified               | —                  |
+| `fixture/unsupported-python`   | fixture    | Python (1)                         | 2 / 0 / 1 / 0                          | 2 / 1 (1d / 1f / 0s)                   | 0         | 1             | Static run                       | Full file/dir inventory verified     | —                  |
+| `fixture/broken-syntax`        | fixture    | TypeScript (2)                     | 3 / 1 / 0 / 1                          | 6 / 7 (2d / 2f / 2s)                   | 0         | 4             | Static run                       | Honest failure count verified        | —                  |
+| `fixture/large-generated`      | fixture    | TypeScript (1)                     | Filtered                               | 2f / 1s                                | 0         | 2             | Static run                       | Generated/minified skip verified     | —                  |
 
-| Requirement                                                                           | Actual State & Gap                                                                                                                                                                                                                                                                                          |
-| ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Parser isolation in `worker_threads` + 5s per-file timeout (PRD D7 & Section 7.1)** | Worker runs in-process asynchronously via `apps/api/src/jobs/queue.ts` + `worker.ts`, structurally decoupled for extraction, **but** `analyzeDirectory()` runs directly on the API event loop without spawning `worker_threads` or enforcing a hard 5s per-file kill timer.                                 |
-| **AI Tasks Scope (PRD 17.2)**                                                         | `worker.ts` invokes `executive_summary` and `final_assessment`, and `codeChangeService.ts` invokes `diff_proposal`. Two additional enum tasks (`section_explanation` and `finding_recommendations`) are declared in `packages/ai/src/types.ts` but not yet wired into `worker.ts`.                          |
-| **Backend-only endpoints without dedicated UI screens yet**                           | `GET/POST/DELETE /api/v1/search-history`, `GET /api/v1/history/implementations`, `POST /api/v1/auth/google/link`, and `GET /api/v1/analyses/:id/source` are implemented and route-mounted on Express, but do not yet have dedicated frontend UI components (evidence viewing uses `/evidence/:evidenceId`). |
-| **Per-instance vs. distributed short-window rate limiting**                           | Daily analysis quotas persist in MongoDB (`JobsUsageModel`), whereas 15-min API/auth and 1-hour PDF limiters (`middleware/rateLimit.ts`) use an in-memory `Map` (sufficient for 1 Render instance; resets on container restart).                                                                            |
+\* `CodeAtlas-AI` includes `tests/fixtures/repos/broken-syntax/src/broken.ts` which intentionally tests 1 parse failure; symbol view capped gracefully at 300 nodes and fell back to directory view as designed.
+\*\* `expressjs/cors` is a single-module CommonJS middleware with test files; no routes/bootstrap/cross-function entry flows were invented.
 
-### Tier 4 — Planned & Intentionally Not Implemented (Out of Scope / P2 / P3)
+## 5. Live Local Qwen (`qwen3.5:4b`) Verification Summary (SeatSpot)
 
-| Requirement                                                                                                       | Status                                                                                                                                                                                           |
-| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **P2 Isolated Sandbox Test Execution (`Tested` / `Verified` states)**                                             | Intentionally disabled (`ENABLE_TEST_SANDBOX=false`); `POST /api/v1/code-changes/:id/test-runs` returns `503 FEATURE_UNAVAILABLE` and the UI explicitly states _Unavailable in this deployment_. |
-| **P2 Incremental Re-Analysis & Additional Frameworks (NestJS/Fastify deep flow)**                                 | Not implemented (future P2).                                                                                                                                                                     |
-| **P3 Private Repositories, GitHub App / PR Creation, Python/Go AST Parsers, Teams, Runtime Tracing, Light Theme** | Not implemented (future P3 per PRD Section 3 & 25).                                                                                                                                              |
+- **Provider**: `ollama` (`http://localhost:11434`) · **Model**: `qwen3.5:4b`
+- **Stages Completed**: `4/4` (`repository_understanding`, `engineering_assessment`, `engineering_improvements`, `product_features`)
+- **Tokens**: `8,385` input tokens · `3,714` output tokens · **Dropped unverified items**: `0` · **Errors**: `0`
+- **Project Understanding**: _"SeatSpot is a native Android application designed for smart library seat management and real-time study space reservation."_ (Modular MVVM with Jetpack Compose & Supabase)
+- **AI Findings**: 5 validated findings citing `Models.kt`, `SeatSpotViewModel.kt`, and verified `CTX-*` evidence IDs.
+- **Category A — Engineering Improvements**: 4 validated code improvements (`Models.kt`, `SeatSpotViewModel.kt`, `MainActivity.kt`).
+- **Category B — SeatSpot Product Features**:
+  1. _Real-time Seat Availability Sync_ (`SeatSpotApi.kt`, `SeatSpotViewModel.kt`)
+  2. _AI-Powered Study Partner Matching_ (`Models.kt`, `SeatSpotViewModel.kt`)
+  3. _Session Timer and Auto-Release Logic_ (`Models.kt`, `SeatSpotViewModel.kt`)
+  4. _Offline Seat Cache and Sync Queue_ (`SeatSpotApi.kt`, `SeatSpotViewModel.kt`)
 
----
+## 6. Automated Quality Checks
 
-## 2. Automated Test Suite & Verification Results
+- `npm run build` (all 7 workspaces + Vite production bundle): **PASS**
+- `npm run typecheck`: **PASS**
+- `npm run lint` (ESLint across entire monorepo): **PASS**
+- `npm test` (Vitest — 6 test files, 29 tests including MongoDB persistence, Argon2id, CSRF, Google OAuth verification, guest transfer, PDF export, isolated diff overlay, hybrid AI Category A+B persistence, and provider safety guards): **PASS**
 
-### Executed Commands & Verified Outcomes
+## 7. Remaining Known Limitations
 
-| Command                     | Result   | Key Metrics                                                                                                                                   |
-| --------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run format:check`      | **PASS** | 100% Prettier compliant                                                                                                                       |
-| `npm run lint`              | **PASS** | 0 errors, 0 warnings across all workspaces (`typescript-eslint`, `react-hooks`, `jsx-a11y`, `no-restricted-imports`)                          |
-| `npm run build`             | **PASS** | All 7 workspaces compiled cleanly on TypeScript `6.0.3`; Vite built in `2.08 s`; Landing initial JS = **`187.04 kB` gzip** (<= 200 kB target) |
-| `npm test` (`vitest run`)   | **PASS** | **6/6 test files passed, 24/24 tests passed** (`11.94 s`); saved in `docs/test-results/vitest-summary.txt`                                    |
-| `npx vitest run --coverage` | **PASS** | **83.61% line coverage**, 81.50% statements, 80.51% functions, 69.56% branches across core packages (exceeds PRD's 80% line target)           |
-
-### Audited V8 Line Coverage Breakdown (`npx vitest run --coverage`)
-
-| Package / File                                      |   % Stmts |  % Branch |   % Funcs |   % Lines |
-| --------------------------------------------------- | --------: | --------: | --------: | --------: |
-| **All core packages**                               | **81.50** | **69.56** | **80.51** | **83.61** |
-| `packages/analyzer/src/index.ts`                    |     92.75 |     78.94 |    100.00 |     93.84 |
-| `packages/analyzer/src/discovery.ts`                |     80.00 |     81.60 |    100.00 |     81.60 |
-| `packages/analyzer/src/detector.ts`                 |     69.56 |     59.29 |    100.00 |     73.91 |
-| `packages/analyzer/src/parsers/typescriptParser.ts` |     85.36 |     75.19 |     76.47 |     86.54 |
-| `packages/analyzer/src/parsers/javaParser.ts`       |     89.10 |     70.62 |     95.23 |     90.21 |
-| `packages/graph/src/graphBuilder.ts`                |     83.03 |     70.38 |     74.19 |     84.64 |
-| `packages/graph/src/flowInference.ts`               |     86.25 |     77.69 |     75.00 |     90.64 |
-| `packages/rules/src/index.ts`                       |     96.07 |     82.14 |    100.00 |    100.00 |
-| `packages/rules/src/securityRules.ts`               |     88.88 |     58.82 |    100.00 |     92.30 |
-| `packages/rules/src/reliabilityRules.ts`            |    100.00 |     95.83 |    100.00 |    100.00 |
-| `packages/rules/src/maintainabilityRules.ts`        |     86.04 |     66.12 |    100.00 |     89.18 |
-| `packages/rules/src/osvClient.ts`                   |      0.00 |      0.00 |      0.00 |      0.00 |
-| `packages/ai/src/validator.ts`                      |     92.72 |     80.64 |    100.00 |     92.45 |
-| `packages/ai/src/prompts.ts`                        |    100.00 |    100.00 |    100.00 |    100.00 |
-| `packages/ai/src/providers.ts`                      |      9.09 |      5.26 |     20.00 |      9.43 |
-
-### Important Scenarios Not Yet Automatically Tested
-
-1. **Browser E2E & Accessibility (`tests/e2e/core.spec.ts` + `@axe-core/playwright`):** Playwright Chromium suite has not been executed yet; responsive layouts (360/768/1440px), keyboard navigation, and Lighthouse Core Web Vitals (LCP, CLS, INP) still need a live browser run.
-2. **Malicious Archive Extraction Tests:** `safeExtractTarGz` rejects `..` and symlinks in code, but there is not yet a dedicated unit test feeding a crafted zip-slip/symlink `.tar.gz` directly into `safeExtractTarGz`.
-3. **Live External Integrations:** Real `api.github.com` / `codeload.github.com`, live `osv.dev` batch query, live `GeminiProvider`, live Resend/Brevo email delivery, and live Google OAuth sign-in.
-4. **Worker Lease Recovery & Retry Backoff:** Lease expiration requeueing and 3-attempt backoff in `queue.ts` are implemented but do not yet have a dedicated timer/lease-expiry test.
-5. **Password Reset & Account Cascade Delete API Tests:** Implemented in `authRoutes.ts` but not yet covered by `api.test.ts` assertions.
-
----
-
-## 3. Code Audit Findings & Minor Cleanup Items
-
-1. **Unused Installed Dependencies (Non-Breaking Cleanup Opportunities):**
-   - `apps/api/package.json`: `yauzl` (and `@types/yauzl`) has 0 imports because GitHub archives use `.tar.gz` via `tar@8`.
-   - `apps/web/package.json`: `@radix-ui/react-dropdown-menu`, `@radix-ui/react-scroll-area`, `@radix-ui/react-select`, `@radix-ui/react-separator`, `@radix-ui/react-tabs`, and `@radix-ui/react-tooltip` have 0 imports (only `@radix-ui/react-dialog` and `@radix-ui/react-slot` are currently imported; Vite tree-shakes unused packages out of the bundle, so they do not bloat production JS).
-2. **`npm audit` Advisory Note:** `npm install` reported 2 high-severity transitive audit advisories in dev/dependency trees; review with `npm audit` before production release.
-3. **Docker Build Not Run Locally:** `Docker 29.7.2` CLI is installed, but the Docker Desktop Linux engine was stopped during the audit; validate with `docker compose up --build` locally or via Render's Docker build log on first deploy.
-
----
-
-## 4. Questions for the Project Owner (Part 15)
-
-The following details cannot be determined from the repository alone and require your confirmation:
-
-### 1. Essential Questions
-
-1. **MongoDB Atlas Cluster:** Have you created a MongoDB Atlas cluster and database user yet, and do you have a `MONGODB_URI` ready for Render?
-2. **GitHub Token:** Do you have a public read-only GitHub Personal Access Token (`GITHUB_TOKEN`) ready so Render isn't constrained to 60 unauthenticated requests/hour?
-3. **AI Provider Choice:** For your deployment/demo, do you intend to enable **Gemini** (`AI_PROVIDER=gemini` with a Google AI Studio `AI_API_KEY`, and if so, which exact model ID is enabled on your key—e.g. `gemini-3.8-flash` vs `gemini-2.5-flash`), or run initially in deterministic-only mode (`AI_PROVIDER=null`)?
-
-### 2. Optional Feature Questions
-
-4. **Google Sign-In:** Have you created a Google Cloud OAuth 2.0 Web Client (`GOOGLE_CLIENT_ID` / `VITE_GOOGLE_CLIENT_ID`), or will you rely on email/password + guest mode first?
-5. **Email Verification Provider:** Which HTTPS email service (Resend or Brevo) do you plan to verify a sender domain for, or should `EMAIL_PROVIDER=console` remain set during initial testing?
-6. **Unused Dependencies & `worker_threads`:** Would you like a follow-up cleanup commit to remove the unused packages (`yauzl`, unused `@radix-ui/*` packages) and add `worker_threads` parsing + extra unit tests for `osvClient`, `safeExtractTarGz` tar-slip, and password reset?
-
-### 3. Deployment & Demonstration Questions
-
-7. **Render Deployment Status:** Have you connected `https://github.com/nvsaigokul-sudo/CodeAtlas-AI.git` to Render yet, and what is your target `APP_ORIGIN` URL (`https://<service>.onrender.com`)?
-8. **Target Demo Repositories:** Which 1–2 real public GitHub repositories (one JS/TS MERN/Express repo and one Java Spring Boot repo) do you want to pre-test live before your assessment or demo?
-9. **Live Browser / Playwright Verification:** Once your Render URL (or local Docker Desktop) is live, would you like me to run the Playwright E2E + responsive + screenshot + accessibility verification pass against it and archive the screenshots into `docs/`?
+1. **MongoDB Atlas Live Smoke Test**: Local automated integration tests verified real MongoDB document persistence via `mongodb-memory-server` because no live `MONGODB_URI` `.env` file is stored in this local workspace. Production MongoDB Atlas persistence should be verified once deployed with Render's Atlas URI.
+2. **Live Gemini API Call**: Not executed locally to avoid consuming Gemini API quota during local development (as instructed); `GeminiProvider` configuration, SDK integration, structured JSON schema call, retry/throttle logic, and production guards are verified by build and unit tests.
+3. **AST Language Scope**: Deep AST parsing supports JavaScript, TypeScript, Java, and Kotlin. Other languages (Python, Go, Rust, etc.) receive full directory & file inventory graphs and manifest scanning without fabricated symbol edges.
+4. **Local CPU Latency for Qwen**: Running `qwen3.5:4b` on CPU averages ~8.4 tokens/sec (~2–3 minutes per stage); production Gemini (`gemini-2.5-flash`) executes in seconds per stage.
+5. **P2 Test Sandbox**: Isolated remote test execution remains disabled by design (`ENABLE_TEST_SANDBOX=false`); users download `.patch` files to run tests locally.

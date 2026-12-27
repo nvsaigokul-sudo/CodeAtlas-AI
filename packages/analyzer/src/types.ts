@@ -75,7 +75,7 @@ export interface RouteInfo {
   handlerName: string;
   filePath: string;
   line: number;
-  framework: 'express' | 'spring' | 'react-router';
+  framework: 'express' | 'spring' | 'react-router' | 'android' | 'ktor';
   hasAuthIndicator: boolean;
   isMutating: boolean;
 }
@@ -84,7 +84,7 @@ export interface ModelInfo {
   name: string;
   filePath: string;
   line: number;
-  framework: 'mongoose' | 'jpa';
+  framework: 'mongoose' | 'jpa' | 'kotlin_data' | 'prisma';
 }
 
 export interface ParseDiagnostic {
@@ -143,8 +143,17 @@ export interface DiscoveredFile {
   isLockfile: boolean;
 }
 
+export interface InventoryFile {
+  path: string;
+  language: string;
+  sizeBytes: number;
+  supportedForAst: boolean;
+  isTestFile: boolean;
+}
+
 export interface DiscoveryResult {
   files: DiscoveredFile[];
+  inventoryFiles: InventoryFile[];
   allManifestPaths: string[];
   envFiles: Array<{ path: string; content: string; hasValues: boolean }>;
   readmeFile?: { path: string; content: string };

@@ -15,14 +15,21 @@ function classifySymbolFlowType(sym: AnalyzerSymbol | undefined, node: GraphNode
   if (node.nodeKind === 'route') return 'route';
   const p = node.path.toLowerCase();
   const n = node.name.toLowerCase();
+  const anns = sym?.annotations ?? [];
+  if (anns.some((a) => a.includes('@AndroidActivity')) || n === 'oncreate') return 'entry';
+  if (anns.some((a) => a.includes('@Composable'))) return 'component';
   if (p.includes('middleware') || /auth|guard|middleware/i.test(n)) return 'middleware';
-  if (p.includes('controller') || sym?.annotations.some((a) => /Controller/.test(a))) {
+  if (
+    p.includes('controller') ||
+    p.includes('viewmodel') ||
+    anns.some((a) => /Controller|ViewModel/.test(a))
+  ) {
     return 'controller';
   }
-  if (p.includes('service') || sym?.annotations.some((a) => /Service/.test(a))) {
+  if (p.includes('service') || p.includes('api') || anns.some((a) => /Service/.test(a))) {
     return 'service';
   }
-  if (p.includes('repository') || p.includes('model')) return 'database';
+  if (p.includes('repository') || p.includes('model') || p.includes('dao')) return 'database';
   if (/\.(tsx|jsx)$/.test(p) && /^[A-Z]/.test(node.name)) return 'component';
   return 'function';
 }
@@ -347,22 +354,37 @@ export function inferExecutionFlows(
     };
   }
 
-  // 1. UI Routes (React Router) — start from UI route -> Component -> API Request -> Server Route -> ...
+  // 1. UI Routes (React Router & Android Activities/Screens) and HTTP Routes (Express / Spring / Ktor)
+  const seenEntryKeys = new Set<string>();
+  const coveredSymbolKeys = new Set<string>();
+
+  const pushFlow = (flow: ExecutionFlow) => {
+    if (seenEntryKeys.has(flow.entryKey)) return;
+    seenEntryKeys.add(flow.entryKey);
+    for (const fn of flow.nodes) {
+      if (fn.nodeKey) coveredSymbolKeys.add(fn.nodeKey);
+    }
+    flows.push(flow);
+  };
+
   for (const file of files) {
+    if (file.isTestFile) continue;
+
     for (const route of file.routes) {
       const routeKey = makeNodeKey('route', file.path, `${route.method}_${route.fullPath}`);
-      if (route.framework === 'react-router') {
-        flows.push(
+      if (route.framework === 'react-router' || route.framework === 'android') {
+        const labelPrefix = route.framework === 'android' ? route.method : 'UI Route';
+        pushFlow(
           buildFlowFromEntry(
             routeKey,
-            `UI Route ${route.fullPath} (${route.handlerName})`,
+            `${labelPrefix} ${route.fullPath} (${route.handlerName})`,
             'ui_route',
             routeKey,
             'entry',
           ),
         );
       } else {
-        flows.push(
+        pushFlow(
           buildFlowFromEntry(
             routeKey,
             `${route.method} ${route.fullPath}`,
@@ -378,7 +400,7 @@ export function inferExecutionFlows(
     if (file.hasMainMethod) {
       const mainSym = file.symbols.find((s) => s.name === 'main');
       if (mainSym) {
-        flows.push(
+        pushFlow(
           buildFlowFromEntry(
             mainSym.key,
             `main (${mainSym.qualifiedName})`,
@@ -393,7 +415,7 @@ export function inferExecutionFlows(
     if (file.isServerBootstrap && file.routes.length === 0) {
       const bootSym = file.symbols.find((s) => s.kind === 'function' || s.kind === 'class');
       if (bootSym) {
-        flows.push(
+        pushFlow(
           buildFlowFromEntry(
             bootSym.key,
             `Server Bootstrap (${file.path})`,
@@ -410,7 +432,7 @@ export function inferExecutionFlows(
         file.symbols.find((s) => s.annotations.some((a) => a.includes('Scheduled'))) ??
         file.symbols[0];
       if (jobSym) {
-        flows.push(
+        pushFlow(
           buildFlowFromEntry(
             jobSym.key,
             `Scheduled Job (${jobSym.qualifiedName})`,
@@ -420,6 +442,55 @@ export function inferExecutionFlows(
           ),
         );
       }
+    }
+  }
+
+  // 3. Static Call-Graph Entry Flows for uncovered exported/service/controller/viewmodel functions with genuine outgoing edges
+  const inDegree = new Map<string, number>();
+  for (const e of edges) {
+    if (!FLOW_EDGE_KINDS.has(e.edgeKind)) continue;
+    inDegree.set(e.to, (inDegree.get(e.to) ?? 0) + 1);
+  }
+
+  const callGraphCandidates: Array<{ sym: AnalyzerSymbol; score: number }> = [];
+  for (const file of files) {
+    if (file.isTestFile) continue;
+    for (const sym of file.symbols) {
+      if (sym.kind !== 'function' && sym.kind !== 'method') continue;
+      if (coveredSymbolKeys.has(sym.key)) continue;
+      const outEdges = outAdj.get(sym.key) ?? [];
+      if (outEdges.length === 0) continue;
+      const inDeg = inDegree.get(sym.key) ?? 0;
+      const isEntryLike =
+        /(?:index|main|app|viewmodel|controller|service|api|router|server|handler)/i.test(
+          file.path,
+        );
+      // Prioritize true call-tree roots (inDegree === 0) and exported symbols in key modules
+      const score =
+        (inDeg === 0 ? 10 : 0) +
+        (sym.exported ? 4 : 0) +
+        (isEntryLike ? 4 : 0) +
+        Math.min(outEdges.length, 6);
+      callGraphCandidates.push({ sym, score });
+    }
+  }
+
+  callGraphCandidates.sort((a, b) => b.score - a.score);
+  const maxCallGraphFlows = flows.length === 0 ? 15 : 8;
+  let addedCallGraphs = 0;
+  for (const cand of callGraphCandidates) {
+    if (addedCallGraphs >= maxCallGraphFlows) break;
+    if (coveredSymbolKeys.has(cand.sym.key)) continue;
+    const flow = buildFlowFromEntry(
+      cand.sym.key,
+      `Call Flow: ${cand.sym.qualifiedName}`,
+      'call_graph',
+      cand.sym.key,
+      classifySymbolFlowType(cand.sym, nodeMap.get(cand.sym.key)!),
+    );
+    if (flow.nodes.length >= 2) {
+      pushFlow(flow);
+      addedCallGraphs++;
     }
   }
 

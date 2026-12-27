@@ -63,7 +63,7 @@ export interface FlowEdge {
 export interface ExecutionFlow {
   entryKey: string;
   title: string;
-  type: 'http_route' | 'ui_route' | 'main' | 'bootstrap' | 'scheduled_job';
+  type: 'http_route' | 'ui_route' | 'main' | 'bootstrap' | 'scheduled_job' | 'call_graph';
   pathConfidence: Confidence;
   nodes: FlowNode[];
   edges: FlowEdge[];
@@ -136,7 +136,7 @@ export interface AnalyzerRoute {
   handlerName: string;
   filePath: string;
   line: number;
-  framework: 'express' | 'spring' | 'react-router';
+  framework: 'express' | 'spring' | 'react-router' | 'android' | 'ktor';
   hasAuthIndicator: boolean;
   isMutating: boolean;
 }
@@ -147,9 +147,22 @@ export interface AnalyzerFileResult {
   lineCount: number;
   symbols: AnalyzerSymbol[];
   imports: AnalyzerImport[];
+  exports?: Array<{ name: string; kind: string; line: number; isDefault: boolean }>;
   routes: AnalyzerRoute[];
   isScheduledJob: boolean;
   isServerBootstrap: boolean;
   hasMainMethod: boolean;
   isTestFile: boolean;
+  packageName?: string;
+}
+
+export interface RepositoryInventoryInput {
+  inventoryFiles?: Array<{
+    path: string;
+    language: string;
+    sizeBytes: number;
+    supportedForAst: boolean;
+    isTestFile: boolean;
+  }>;
+  directoryTree?: string[];
 }

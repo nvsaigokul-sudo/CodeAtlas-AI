@@ -5,6 +5,10 @@ export type AiTask =
   | 'section_explanation'
   | 'finding_recommendations'
   | 'final_assessment'
+  | 'repository_understanding'
+  | 'engineering_assessment'
+  | 'engineering_improvements'
+  | 'product_features'
   | 'diff_proposal';
 
 export interface TokenUsage {
@@ -19,17 +23,29 @@ export interface AiStructuredRequest<T> {
   schema: z.ZodType<T>;
   maxOutputTokens: number;
   signal: AbortSignal;
+  timeoutMs?: number;
 }
 
 export interface AiStructuredResponse<T> {
   output: T;
   usage: TokenUsage;
   model: string;
+  provider?: string;
+}
+
+export interface AiHealthStatus {
+  provider: string;
+  model: string;
+  available: boolean;
+  checkedAt: string;
+  reason?: string;
 }
 
 export interface AiProvider {
   readonly name: string;
+  readonly modelName: string;
   generateStructured<T>(input: AiStructuredRequest<T>): Promise<AiStructuredResponse<T>>;
+  checkHealth?(signal?: AbortSignal): Promise<AiHealthStatus>;
 }
 
 export class AiUnavailableError extends Error {

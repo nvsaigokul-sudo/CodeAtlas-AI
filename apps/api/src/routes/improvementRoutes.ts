@@ -39,6 +39,12 @@ export function createImprovementAndHistoryRouter(): Router {
       }
 
       const filter: Record<string, unknown> = { analysisId: analysis._id };
+      if (
+        typeof req.query.type === 'string' &&
+        ['engineering', 'product_feature'].includes(req.query.type)
+      ) {
+        filter.improvementType = req.query.type;
+      }
       if (typeof req.query.category === 'string' && req.query.category) {
         filter.category = req.query.category;
       }
@@ -49,16 +55,34 @@ export function createImprovementAndHistoryRouter(): Router {
         filter.state = req.query.state;
       }
 
-      const recs = await RecommendationModel.find(filter).sort({ priorityRank: 1 }).lean();
+      const [recs, engineeringCount, productFeatureCount] = await Promise.all([
+        RecommendationModel.find(filter).sort({ improvementType: 1, priorityRank: 1 }).lean(),
+        RecommendationModel.countDocuments({
+          analysisId: analysis._id,
+          improvementType: 'engineering',
+        }),
+        RecommendationModel.countDocuments({
+          analysisId: analysis._id,
+          improvementType: 'product_feature',
+        }),
+      ]);
+
       res.json({
         items: recs.map((r) => ({
           id: r._id.toString(),
           analysisId: r.analysisId.toString(),
+          improvementType: (r as { improvementType?: string }).improvementType ?? 'engineering',
           title: r.title,
           explanation: r.explanation,
+          problemIdentified:
+            (r as { problemIdentified?: string }).problemIdentified || r.explanation,
+          whyItMatters: (r as { whyItMatters?: string }).whyItMatters || r.reason,
+          suggestedSolution:
+            (r as { suggestedSolution?: string }).suggestedSolution || r.implementationApproach,
           reason: r.reason,
           category: r.category,
           severity: r.severity,
+          complexity: (r as { complexity?: string }).complexity ?? 'medium',
           confidence: r.confidence,
           priorityRank: r.priorityRank,
           evidenceIds: r.evidenceIds,
@@ -69,11 +93,14 @@ export function createImprovementAndHistoryRouter(): Router {
           expectedBenefit: r.expectedBenefit,
           implementationApproach: r.implementationApproach,
           verificationApproach: r.verificationApproach,
+          productDetails: (r as { productDetails?: unknown }).productDetails ?? null,
           state: r.state,
           stateHistory: r.stateHistory,
           saved: r.saved,
           source: r.source,
         })),
+        engineeringCount,
+        productFeatureCount,
         nextCursor: null,
         rulesRun: (analysis.coverage as { rulesRun?: number } | undefined)?.rulesRun ?? 16,
       });

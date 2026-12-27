@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MergeView } from '@codemirror/merge';
@@ -15,24 +15,52 @@ import {
   Eye,
   FileDiff,
   GitBranch,
+  Layers,
   Network,
   Play,
+  Search,
   ShieldCheck,
+  Sparkles,
+  Wrench,
   X,
 } from 'lucide-react';
 import { apiRequest, ApiClientError } from '@/lib/api';
 import { useWorkspaceStore } from '@/lib/store';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SeverityBadge } from '@/components/shared/EvidenceBadge';
 
+interface ProductDetails {
+  featureName?: string;
+  relevanceToProject?: string;
+  problemSolved?: string;
+  intendedUsers?: string;
+  expectedBenefit?: string;
+  proposedFunctionality?: string;
+  implementationApproach?: string;
+  backendChanges?: string;
+  frontendChanges?: string;
+  databaseChanges?: string;
+  externalIntegrations?: string;
+  complexity?: string;
+  priority?: string;
+  relatedExistingModules?: string[];
+  isProposedNewFeature?: boolean;
+}
+
 interface RecommendationItem {
   id: string;
+  improvementType?: 'engineering' | 'product_feature';
   title: string;
   explanation: string;
+  problemIdentified?: string;
+  whyItMatters?: string;
+  suggestedSolution?: string;
   reason: string;
   category: string;
   severity: string;
+  complexity?: 'low' | 'medium' | 'high';
   confidence: string;
   priorityRank: number;
   evidenceIds: string[];
@@ -43,6 +71,8 @@ interface RecommendationItem {
   expectedBenefit: string;
   implementationApproach: string;
   verificationApproach: string;
+  productDetails?: ProductDetails | null;
+  source?: 'deterministic' | 'ai_enhanced' | 'ai_generated';
   state: string;
   saved: boolean;
 }
@@ -62,6 +92,12 @@ interface CodeChangeDetail {
   } | null;
 }
 
+const COMPLEXITY_STYLES: Record<string, string> = {
+  low: 'border-[#99F6E4] bg-[#F0FDFA] text-[#0F766E]',
+  medium: 'border-[#FDE68A] bg-[#FEFCE8] text-[#A16207]',
+  high: 'border-[#FECACA] bg-[#FEF2F2] text-[#B91C1C]',
+};
+
 function SideBySideDiffViewer({
   filePath,
   before,
@@ -76,9 +112,10 @@ function SideBySideDiffViewer({
   useEffect(() => {
     if (!containerRef.current) return;
     containerRef.current.innerHTML = '';
-    const langExt = filePath.endsWith('.java')
-      ? java()
-      : javascript({ typescript: true, jsx: true });
+    const langExt =
+      filePath.endsWith('.java') || filePath.endsWith('.kt')
+        ? java()
+        : javascript({ typescript: true, jsx: true });
     const lightTheme = EditorView.theme({
       '&': { backgroundColor: '#FFFFFF', color: '#14171A', fontSize: '12px' },
       '.cm-gutters': {
@@ -114,30 +151,50 @@ export function ImprovementsTab() {
   const queryClient = useQueryClient();
   const openEvidence = useWorkspaceStore((s) => s.openEvidence);
 
+  const [activeTab, setActiveTab] = useState<'engineering' | 'product_feature'>('engineering');
   const [categoryFilter, setCategoryFilter] = useState('');
   const [severityFilter, setSeverityFilter] = useState('');
+  const [searchQ, setSearchQ] = useState('');
   const [manualSelectedId, setSelectedId] = useState<string | null>(null);
   const [diffMode, setDiffMode] = useState<'side-by-side' | 'unified'>('side-by-side');
   const [queueOpen, setQueueOpen] = useState(true);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ['recommendations', analysisId, categoryFilter, severityFilter],
+    queryKey: ['recommendations', analysisId, activeTab, categoryFilter, severityFilter],
     enabled: Boolean(analysisId),
     queryFn: () => {
-      const qs = new URLSearchParams();
-      if (categoryFilter) qs.set('category', categoryFilter);
+      const qs = new URLSearchParams({ type: activeTab });
+      if (categoryFilter && activeTab === 'engineering') qs.set('category', categoryFilter);
       if (severityFilter) qs.set('severity', severityFilter);
-      const qStr = qs.toString();
-      return apiRequest<{ items: RecommendationItem[]; rulesRun: number }>(
-        `/analyses/${analysisId}/recommendations${qStr ? `?${qStr}` : ''}`,
-      );
+      return apiRequest<{
+        items: RecommendationItem[];
+        engineeringCount?: number;
+        productFeatureCount?: number;
+        rulesRun: number;
+      }>(`/analyses/${analysisId}/recommendations?${qs.toString()}`);
     },
     retry: (c, err) => err instanceof ApiClientError && err.code === 'NOT_READY' && c < 10,
     retryDelay: 2500,
   });
 
-  const selectedId = manualSelectedId ?? data?.items[0]?.id ?? null;
+  const visibleItems = useMemo(() => {
+    const items = data?.items ?? [];
+    if (!searchQ.trim()) return items;
+    const q = searchQ.toLowerCase();
+    return items.filter(
+      (i) =>
+        i.title.toLowerCase().includes(q) ||
+        i.explanation.toLowerCase().includes(q) ||
+        i.category.toLowerCase().includes(q) ||
+        i.affectedFiles.some((f) => f.toLowerCase().includes(q)),
+    );
+  }, [data?.items, searchQ]);
+
+  const selectedId =
+    manualSelectedId && visibleItems.some((i) => i.id === manualSelectedId)
+      ? manualSelectedId
+      : (visibleItems[0]?.id ?? null);
 
   const { data: recDetail } = useQuery({
     queryKey: ['recommendation-detail', selectedId],
@@ -204,59 +261,133 @@ export function ImprovementsTab() {
     );
   }
 
-  const activeRec = recDetail ?? data.items.find((i) => i.id === selectedId);
+  const activeRec = recDetail ?? visibleItems.find((i) => i.id === selectedId);
   const change = recDetail?.latestChange ?? null;
+  const engCount = data.engineeringCount ?? (activeTab === 'engineering' ? data.items.length : 0);
+  const prodCount =
+    data.productFeatureCount ?? (activeTab === 'product_feature' ? data.items.length : 0);
+  const pd = activeRec?.productDetails;
 
   return (
     <div className="space-y-4 pb-24">
-      {/* Filters */}
+      {/* Category A vs Category B Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[#E5E3DC] bg-white p-3 shadow-[0_1px_2px_rgba(17,24,39,0.03)]">
+        <div
+          className="flex flex-wrap items-center gap-2"
+          role="tablist"
+          aria-label="Improvement category"
+        >
+          <Button
+            role="tab"
+            aria-selected={activeTab === 'engineering'}
+            size="sm"
+            variant={activeTab === 'engineering' ? 'primary' : 'secondary'}
+            onClick={() => {
+              setActiveTab('engineering');
+              setSelectedId(null);
+              setActionError(null);
+            }}
+          >
+            <Wrench className="h-3.5 w-3.5" />
+            <span>Code &amp; Engineering Improvements ({engCount})</span>
+          </Button>
+          <Button
+            role="tab"
+            aria-selected={activeTab === 'product_feature'}
+            size="sm"
+            variant={activeTab === 'product_feature' ? 'primary' : 'secondary'}
+            onClick={() => {
+              setActiveTab('product_feature');
+              setSelectedId(null);
+              setActionError(null);
+            }}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span>Product Feature Recommendations ({prodCount})</span>
+          </Button>
+        </div>
+
+        <span className="font-mono text-[11px] text-[#525B65]">
+          {activeTab === 'engineering'
+            ? `${data.rulesRun} deterministic rules + hybrid AI review`
+            : 'Proposed new capabilities tailored to this repository'}
+        </span>
+      </div>
+
+      {/* Filters & Search */}
       <div className="flex flex-wrap items-center gap-3 rounded-[10px] border border-[#E5E3DC] bg-white p-3 text-xs shadow-[0_1px_2px_rgba(17,24,39,0.03)]">
         <select
-          aria-label="Filter by severity"
+          aria-label="Filter by priority"
           value={severityFilter}
           onChange={(e) => setSeverityFilter(e.target.value)}
           className="h-8 rounded-[6px] border border-[#D8D5CD] bg-white px-2.5 text-[#14171A] focus:border-[#0F766E] focus:outline-none"
         >
-          <option value="">All severities</option>
+          <option value="">All priorities</option>
           <option value="critical">Critical</option>
           <option value="high">High</option>
           <option value="medium">Medium</option>
           <option value="low">Low</option>
         </select>
 
-        <select
-          aria-label="Filter by category"
-          value={categoryFilter}
-          onChange={(e) => setCategoryFilter(e.target.value)}
-          className="h-8 rounded-[6px] border border-[#D8D5CD] bg-white px-2.5 text-[#14171A] focus:border-[#0F766E] focus:outline-none"
-        >
-          <option value="">All categories</option>
-          <option value="security">Security</option>
-          <option value="correctness">Correctness</option>
-          <option value="missing_implementation">Missing implementation</option>
-          <option value="error_handling">Error handling</option>
-          <option value="architecture">Architecture</option>
-          <option value="maintainability">Maintainability</option>
-          <option value="duplication">Duplication</option>
-          <option value="testing">Testing</option>
-          <option value="documentation">Documentation</option>
-        </select>
+        {activeTab === 'engineering' && (
+          <select
+            aria-label="Filter by category"
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            className="h-8 rounded-[6px] border border-[#D8D5CD] bg-white px-2.5 text-[#14171A] focus:border-[#0F766E] focus:outline-none"
+          >
+            <option value="">All categories</option>
+            <option value="security">Security</option>
+            <option value="correctness">Correctness</option>
+            <option value="missing_implementation">Missing implementation</option>
+            <option value="error_handling">Error handling</option>
+            <option value="architecture">Architecture</option>
+            <option value="performance">Performance</option>
+            <option value="maintainability">Maintainability</option>
+            <option value="duplication">Duplication</option>
+            <option value="testing">Testing</option>
+            <option value="documentation">Documentation</option>
+          </select>
+        )}
 
-        <span className="ml-auto font-mono text-[11px] text-[#525B65]">
-          Showing {data.items.length} prioritized item(s) · {data.rulesRun} static rules ran
-        </span>
+        <div className="relative ml-auto">
+          <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[#707A84]" />
+          <Input
+            value={searchQ}
+            onChange={(e) => setSearchQ(e.target.value)}
+            placeholder="Search recommendations…"
+            aria-label="Search recommendations"
+            className="h-8 w-56 pl-8 text-xs"
+          />
+        </div>
       </div>
 
-      {data.items.length === 0 ? (
+      {visibleItems.length === 0 ? (
         <div className="rounded-[10px] border border-[#E5E3DC] bg-white p-6 text-sm text-[#525B65]">
-          No findings from the {data.rulesRun} rules that ran. Absence of static findings does not
-          mean the codebase has no defects.
+          {activeTab === 'product_feature' ? (
+            <div className="space-y-1.5">
+              <h3 className="font-semibold text-[#14171A]">
+                No product feature recommendations generated for this analysis
+              </h3>
+              <p className="text-xs leading-relaxed">
+                Repository-specific product feature recommendations are generated by the Hybrid AI
+                engine (local Qwen via Ollama in development, or Gemini in production). Ensure{' '}
+                <code>AI_PROVIDER</code> is enabled and re-run analysis to generate tailored product
+                feature ideas.
+              </p>
+            </div>
+          ) : (
+            <span>
+              No engineering findings matched the current filter ({data.rulesRun} static rules ran).
+              Absence of static findings does not mean the codebase has no defects.
+            </span>
+          )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[340px_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[350px_minmax(0,1fr)]">
           {/* Priority-Ranked List */}
-          <div className="max-h-[640px] space-y-2 overflow-y-auto pr-1">
-            {data.items.map((item) => (
+          <div className="max-h-[680px] space-y-2 overflow-y-auto pr-1">
+            {visibleItems.map((item) => (
               <button
                 key={item.id}
                 type="button"
@@ -264,7 +395,7 @@ export function ImprovementsTab() {
                   setSelectedId(item.id);
                   setActionError(null);
                 }}
-                className={`w-full rounded-[10px] border p-3.5 text-left transition-colors cursor-pointer ${
+                className={`w-full cursor-pointer rounded-[10px] border p-3.5 text-left transition-colors ${
                   selectedId === item.id
                     ? 'border-[#0F766E] bg-[#F0FDFA] shadow-[0_1px_3px_rgba(15,118,110,0.08)]'
                     : 'border-[#E5E3DC] bg-white hover:border-[#CFCBC0]'
@@ -276,32 +407,211 @@ export function ImprovementsTab() {
                       #{item.priorityRank}
                     </span>
                     <SeverityBadge severity={item.severity} />
+                    {item.complexity && (
+                      <span
+                        className={`rounded-[4px] border px-1.5 py-0.5 font-mono text-[9px] uppercase ${COMPLEXITY_STYLES[item.complexity] ?? COMPLEXITY_STYLES.medium}`}
+                      >
+                        {item.complexity}
+                      </span>
+                    )}
                   </div>
                   <span className="rounded-[5px] border border-[#E5E3DC] bg-white px-1.5 py-0.5 font-mono text-[10px] font-medium text-[#0F766E]">
-                    {item.state}
+                    {activeTab === 'product_feature' ? 'Proposed Feature' : item.state}
                   </span>
                 </div>
                 <div className="mt-2 text-xs font-semibold text-[#14171A]">{item.title}</div>
                 <div className="mt-1 flex items-center justify-between text-[11px] text-[#525B65]">
-                  <span className="capitalize">{item.category.replace('_', ' ')}</span>
+                  <span className="capitalize">
+                    {item.source === 'ai_generated'
+                      ? activeTab === 'product_feature'
+                        ? 'AI Product Idea'
+                        : `AI · ${item.category.replace('_', ' ')}`
+                      : item.category.replace('_', ' ')}
+                  </span>
                   <span className="truncate font-mono text-[#707A84]">
-                    {item.affectedFiles[0] ?? 'repo'}
+                    {item.affectedFiles[0] ?? 'repository'}
                   </span>
                 </div>
               </button>
             ))}
           </div>
 
-          {/* Detail + Diff Proposal / Approval / Apply Workflow */}
+          {/* Detail Panel */}
           <div className="min-w-0 space-y-5 rounded-[10px] border border-[#E5E3DC] bg-white p-5 shadow-[0_1px_2px_rgba(17,24,39,0.03)]">
             {!activeRec ? (
-              <p className="text-xs text-[#525B65]">Select a recommendation to inspect details.</p>
+              <p className="text-xs text-[#525B65]">Select an item to inspect full details.</p>
+            ) : activeTab === 'product_feature' ? (
+              /* CATEGORY B: PRODUCT FEATURE SPECIFICATION VIEW */
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#ECEAE2] pb-4">
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1 rounded-[5px] border border-[#DDD6FE] bg-[#F5F3FF] px-2 py-0.5 font-mono text-[10px] font-medium uppercase text-[#6D28D9]">
+                        <Sparkles className="h-3 w-3" />
+                        Proposed New Product Feature
+                      </span>
+                      <SeverityBadge severity={activeRec.severity} />
+                      <span
+                        className={`rounded-[5px] border px-2 py-0.5 font-mono text-[10px] uppercase ${COMPLEXITY_STYLES[activeRec.complexity ?? 'medium']}`}
+                      >
+                        Complexity: {activeRec.complexity ?? 'medium'}
+                      </span>
+                    </div>
+                    <h2 className="text-lg font-semibold text-[#14171A]">{activeRec.title}</h2>
+                  </div>
+
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() =>
+                      patchRecMutation.mutate({
+                        id: activeRec.id,
+                        body: { saved: !activeRec.saved },
+                      })
+                    }
+                  >
+                    <Bookmark
+                      className={`h-3.5 w-3.5 ${activeRec.saved ? 'fill-[#0F766E] text-[#0F766E]' : ''}`}
+                    />
+                    <span>{activeRec.saved ? 'Saved' : 'Save'}</span>
+                  </Button>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 text-xs sm:grid-cols-2">
+                  <div className="rounded-[8px] border border-[#E5E3DC] bg-[#FAF9F6] p-3.5">
+                    <h3 className="font-semibold text-[#14171A]">
+                      Why It Is Relevant to This Project
+                    </h3>
+                    <p className="mt-1 leading-relaxed text-[#374151]">
+                      {pd?.relevanceToProject ?? activeRec.whyItMatters ?? activeRec.reason}
+                    </p>
+                  </div>
+                  <div className="rounded-[8px] border border-[#E5E3DC] bg-[#FAF9F6] p-3.5">
+                    <h3 className="font-semibold text-[#14171A]">Problem It Solves</h3>
+                    <p className="mt-1 leading-relaxed text-[#374151]">
+                      {pd?.problemSolved ?? activeRec.problemIdentified ?? activeRec.explanation}
+                    </p>
+                  </div>
+                  <div className="rounded-[8px] border border-[#E5E3DC] bg-[#FAF9F6] p-3.5">
+                    <h3 className="font-semibold text-[#14171A]">Intended Users</h3>
+                    <p className="mt-1 leading-relaxed text-[#374151]">
+                      {pd?.intendedUsers ?? 'End users and operators of this application'}
+                    </p>
+                  </div>
+                  <div className="rounded-[8px] border border-[#E5E3DC] bg-[#FAF9F6] p-3.5">
+                    <h3 className="font-semibold text-[#14171A]">Expected Benefit</h3>
+                    <p className="mt-1 leading-relaxed text-[#374151]">
+                      {pd?.expectedBenefit ?? activeRec.expectedBenefit}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-3 text-xs">
+                  <div>
+                    <h3 className="font-semibold text-[#14171A]">Proposed Functionality</h3>
+                    <p className="mt-1 leading-relaxed text-[#374151]">
+                      {pd?.proposedFunctionality ?? activeRec.explanation}
+                    </p>
+                  </div>
+                  <div>
+                    <h3 className="font-semibold text-[#14171A]">
+                      Suggested Implementation Approach
+                    </h3>
+                    <p className="mt-1 leading-relaxed text-[#374151]">
+                      {pd?.implementationApproach ?? activeRec.implementationApproach}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Architectural Breakdown Grid */}
+                <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+                  <div className="rounded-[8px] border border-[#E5E3DC] bg-white p-3">
+                    <h4 className="flex items-center gap-1.5 font-semibold text-[#14171A]">
+                      <Layers className="h-3.5 w-3.5 text-[#0F766E]" />
+                      Backend Changes
+                    </h4>
+                    <p className="mt-1 leading-relaxed text-[#525B65]">
+                      {pd?.backendChanges ?? 'None specified'}
+                    </p>
+                  </div>
+                  <div className="rounded-[8px] border border-[#E5E3DC] bg-white p-3">
+                    <h4 className="flex items-center gap-1.5 font-semibold text-[#14171A]">
+                      <Layers className="h-3.5 w-3.5 text-[#0F766E]" />
+                      Frontend / UI Changes
+                    </h4>
+                    <p className="mt-1 leading-relaxed text-[#525B65]">
+                      {pd?.frontendChanges ?? 'None specified'}
+                    </p>
+                  </div>
+                  <div className="rounded-[8px] border border-[#E5E3DC] bg-white p-3">
+                    <h4 className="flex items-center gap-1.5 font-semibold text-[#14171A]">
+                      <Layers className="h-3.5 w-3.5 text-[#0F766E]" />
+                      Database Changes
+                    </h4>
+                    <p className="mt-1 leading-relaxed text-[#525B65]">
+                      {pd?.databaseChanges ?? 'No schema change required'}
+                    </p>
+                  </div>
+                  <div className="rounded-[8px] border border-[#E5E3DC] bg-white p-3">
+                    <h4 className="flex items-center gap-1.5 font-semibold text-[#14171A]">
+                      <Layers className="h-3.5 w-3.5 text-[#0F766E]" />
+                      External Integrations
+                    </h4>
+                    <p className="mt-1 leading-relaxed text-[#525B65]">
+                      {pd?.externalIntegrations ?? 'None required'}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Related Existing Modules & Supporting Evidence */}
+                <div className="space-y-2 border-t border-[#ECEAE2] pt-3 text-xs">
+                  {activeRec.affectedFiles.length > 0 && (
+                    <div>
+                      <span className="font-semibold text-[#14171A]">
+                        Related existing modules:{' '}
+                      </span>
+                      <span className="font-mono text-[#525B65]">
+                        {activeRec.affectedFiles.join(', ')}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {activeRec.evidenceIds.map((evId) => (
+                      <Button
+                        key={evId}
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => openEvidence(analysisId!, evId)}
+                      >
+                        <Eye className="h-3.5 w-3.5 text-[#0F766E]" />
+                        <span>Supporting Evidence ({evId})</span>
+                      </Button>
+                    ))}
+                    {activeRec.graphNodeKeys[0] && (
+                      <Button variant="ghost" size="sm" asChild>
+                        <Link
+                          to={`/a/${analysisId}/relations?node=${encodeURIComponent(activeRec.graphNodeKeys[0])}`}
+                        >
+                          <Network className="h-3.5 w-3.5" />
+                          <span>Inspect Module in Relations</span>
+                        </Link>
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </div>
             ) : (
+              /* CATEGORY A: CODE & ENGINEERING IMPROVEMENT DETAIL + DIFF WORKFLOW */
               <>
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#ECEAE2] pb-4">
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <SeverityBadge severity={activeRec.severity} />
+                      <span
+                        className={`rounded-[5px] border px-2 py-0.5 font-mono text-[10px] uppercase ${COMPLEXITY_STYLES[activeRec.complexity ?? 'medium']}`}
+                      >
+                        Complexity: {activeRec.complexity ?? 'medium'}
+                      </span>
                       <span className="rounded-[5px] border border-[#99F6E4] bg-[#F0FDFA] px-2 py-0.5 font-mono text-xs font-medium text-[#0F766E]">
                         State: {activeRec.state}
                       </span>
@@ -347,19 +657,28 @@ export function ImprovementsTab() {
 
                 <div className="grid grid-cols-1 gap-4 text-xs sm:grid-cols-2">
                   <div>
-                    <h3 className="font-semibold text-[#14171A]">Explanation</h3>
-                    <p className="mt-1 leading-relaxed text-[#525B65]">{activeRec.explanation}</p>
-                  </div>
-                  <div>
-                    <h3 className="font-semibold text-[#14171A]">Reason &amp; Expected Benefit</h3>
+                    <h3 className="font-semibold text-[#14171A]">Problem Identified</h3>
                     <p className="mt-1 leading-relaxed text-[#525B65]">
-                      {activeRec.reason} {activeRec.expectedBenefit}
+                      {activeRec.problemIdentified || activeRec.explanation}
                     </p>
                   </div>
                   <div>
-                    <h3 className="font-semibold text-[#14171A]">Implementation Approach</h3>
+                    <h3 className="font-semibold text-[#14171A]">
+                      Why It Matters &amp; Expected Benefit
+                    </h3>
                     <p className="mt-1 leading-relaxed text-[#525B65]">
-                      {activeRec.implementationApproach}
+                      {activeRec.whyItMatters || activeRec.reason} {activeRec.expectedBenefit}
+                    </p>
+                  </div>
+                  <div>
+                    <h3 className="font-semibold text-[#14171A]">
+                      Suggested Solution &amp; Implementation
+                    </h3>
+                    <p className="mt-1 leading-relaxed text-[#525B65]">
+                      {activeRec.suggestedSolution &&
+                      activeRec.suggestedSolution !== activeRec.implementationApproach
+                        ? `${activeRec.suggestedSolution} ${activeRec.implementationApproach}`
+                        : activeRec.implementationApproach}
                     </p>
                   </div>
                   <div>
@@ -369,6 +688,15 @@ export function ImprovementsTab() {
                     </p>
                   </div>
                 </div>
+
+                {activeRec.affectedFiles.length > 0 && (
+                  <div className="rounded-[7px] border border-[#E5E3DC] bg-[#FAF9F6] px-3 py-2 text-xs">
+                    <span className="font-semibold text-[#14171A]">Affected files: </span>
+                    <span className="font-mono text-[#525B65]">
+                      {activeRec.affectedFiles.join(', ')}
+                    </span>
+                  </div>
+                )}
 
                 {/* Evidence & Cross-Links */}
                 <div className="flex flex-wrap items-center gap-2">
@@ -565,22 +893,25 @@ export function ImprovementsTab() {
         <button
           type="button"
           onClick={() => setQueueOpen((v) => !v)}
-          className="flex w-full items-center justify-between px-4 py-2 text-xs font-semibold text-[#14171A] cursor-pointer"
+          className="flex w-full cursor-pointer items-center justify-between px-4 py-2 text-xs font-semibold text-[#14171A]"
         >
           <span>
-            Improvement Queue ({data.items.filter((i) => i.state !== 'Dismissed').length} active ·{' '}
-            {data.items.filter((i) => i.saved).length} saved)
+            {activeTab === 'product_feature'
+              ? 'Product Feature Queue'
+              : 'Engineering Improvement Queue'}{' '}
+            ({visibleItems.filter((i) => i.state !== 'Dismissed').length} active ·{' '}
+            {visibleItems.filter((i) => i.saved).length} saved)
           </span>
           {queueOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronUp className="h-4 w-4" />}
         </button>
         {queueOpen && (
           <div className="flex gap-2 overflow-x-auto border-t border-[#ECEAE2] bg-[#FAF9F6] px-4 py-2">
-            {data.items.slice(0, 10).map((item) => (
+            {visibleItems.slice(0, 10).map((item) => (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => setSelectedId(item.id)}
-                className={`shrink-0 rounded-[6px] border px-2.5 py-1.5 text-left text-[11px] cursor-pointer ${
+                className={`shrink-0 cursor-pointer rounded-[6px] border px-2.5 py-1.5 text-left text-[11px] ${
                   selectedId === item.id
                     ? 'border-[#0F766E] bg-[#F0FDFA] text-[#14171A]'
                     : 'border-[#E5E3DC] bg-white text-[#525B65] hover:border-[#CFCBC0]'
@@ -589,7 +920,7 @@ export function ImprovementsTab() {
                 <span className="font-mono font-semibold text-[#0F766E]">#{item.priorityRank}</span>{' '}
                 <span>{item.title.slice(0, 36)}</span>{' '}
                 <span className="ml-1 rounded bg-[#F3F2EC] px-1 text-[10px] text-[#525B65]">
-                  {item.state}
+                  {activeTab === 'product_feature' ? item.severity : item.state}
                 </span>
               </button>
             ))}

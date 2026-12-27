@@ -3,6 +3,7 @@ import { ClaimSchema, type Claim } from '@codeatlas/shared';
 export interface ValidationManifest {
   suppliedEvidenceIds: Set<string>;
   fileLineCounts: Map<string, number>;
+  allFilePaths?: Set<string>;
   symbolNames: Set<string>;
 }
 
@@ -12,18 +13,52 @@ export interface ClaimValidationResult {
   droppedReasons: string[];
 }
 
-const FORBIDDEN_CLAIMS_RE =
+export const FORBIDDEN_CLAIMS_RE =
   /\b(?:tests?\s+(?:have\s+)?pass(?:ed|ing)?|all\s+tests\s+pass|code\s+was\s+executed|runtime[\s-]+verified|verified\s+at\s+runtime|100%\s+secure|completely\s+secure|fully\s+secure|no\s+security\s+vulnerabilities|zero\s+vulnerabilities)\b/i;
 
-// Matches path-like references such as src/foo/bar.ts or server/index.js:12-20
+// Matches path-like references such as src/foo/bar.ts or app/src/MainActivity.kt:12-20
 const FILE_REF_RE =
-  /\b([A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+\.(?:ts|tsx|js|jsx|mts|mjs|cts|cjs|java|json|xml|md|yml|yaml|env))(?::(\d+)(?:-(\d+))?)?\b/g;
+  /\b([A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+\.(?:ts|tsx|js|jsx|mts|mjs|cts|cjs|java|kt|kts|py|go|rs|json|xml|md|yml|yaml|toml|env|gradle))(?::(\d+)(?:-(\d+))?)?\b/g;
 
-// Matches markdown/raw URLs so AI text never injects clickable external links (PRD 17.4)
+// Matches markdown/raw URLs so AI text never injects clickable external links
 const LINK_RE = /\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g;
 
 export function sanitizeAiPlainText(text: string): string {
-  return text.replace(LINK_RE, '$1').replace(/https?:\/\/\S+/g, '[link removed]');
+  return text
+    .replace(LINK_RE, '$1')
+    .replace(/https?:\/\/\S+/g, '[link removed]')
+    .trim();
+}
+
+export function filterValidEvidenceIds(ids: string[], manifest: ValidationManifest): string[] {
+  const seen = new Set<string>();
+  const valid: string[] = [];
+  for (const id of ids) {
+    if (manifest.suppliedEvidenceIds.has(id) && !seen.has(id)) {
+      seen.add(id);
+      valid.push(id);
+    }
+  }
+  return valid;
+}
+
+export function filterValidFilePaths(paths: string[], manifest: ValidationManifest): string[] {
+  const seen = new Set<string>();
+  const valid: string[] = [];
+  for (const raw of paths) {
+    const clean = raw.replace(/\\/g, '/').replace(/^\/+/, '').split(':')[0] ?? '';
+    if (!clean) continue;
+    const exists = manifest.fileLineCounts.has(clean) || Boolean(manifest.allFilePaths?.has(clean));
+    if (exists && !seen.has(clean)) {
+      seen.add(clean);
+      valid.push(clean);
+    }
+  }
+  return valid;
+}
+
+export function hasForbiddenClaim(text: string): boolean {
+  return FORBIDDEN_CLAIMS_RE.test(text);
 }
 
 /**
@@ -73,11 +108,12 @@ export function validateClaims(
     while ((m = FILE_REF_RE.exec(claim.text)) !== null) {
       const refPath = m[1]!;
       const maxLines = manifest.fileLineCounts.get(refPath);
-      if (maxLines === undefined) {
+      const inInventory = Boolean(manifest.allFilePaths?.has(refPath));
+      if (maxLines === undefined && !inInventory) {
         badPathReason = `Claim #${i + 1}: referenced nonexistent file "${refPath}"`;
         break;
       }
-      if (m[2]) {
+      if (m[2] && maxLines !== undefined) {
         const start = Number(m[2]);
         const end = m[3] ? Number(m[3]) : start;
         if (start < 1 || end < start || end > maxLines) {

@@ -14,7 +14,7 @@ services:
       - key: PORT
         value: '10000'
       - key: APP_ORIGIN
-        sync: false
+        value: https://codeatlas-ai-j76j.onrender.com
       - key: MONGODB_URI
         sync: false
       - key: SESSION_SECRET
@@ -24,11 +24,11 @@ services:
       - key: GOOGLE_CLIENT_ID
         sync: false
       - key: AI_PROVIDER
-        value: 'null'
-      - key: AI_API_KEY
+        value: gemini
+      - key: GEMINI_API_KEY
         sync: false
-      - key: AI_MODEL
-        value: gemini-3.8-flash
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
       - key: AI_MAX_RPM
         value: '10'
       - key: EMAIL_PROVIDER

@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { validateClaims, validateProposedDiffPaths, NullProvider } from './index.js';
+import {
+  validateClaims,
+  validateProposedDiffPaths,
+  NullProvider,
+  createAiProvider,
+  OllamaProvider,
+  GeminiProvider,
+} from './index.js';
 
 describe('packages/ai — strict claim validator (Test #12)', () => {
   const manifest = {
@@ -89,5 +96,46 @@ describe('packages/ai — strict claim validator (Test #12)', () => {
         signal: new AbortController().signal,
       }),
     ).rejects.toThrow(/unavailable|disabled/i);
+  });
+
+  it('enforces shared provider factory rules and production safety guards', () => {
+    // Local dev creates OllamaProvider cleanly
+    const ollama = createAiProvider({
+      provider: 'ollama',
+      nodeEnv: 'development',
+      ollamaBaseUrl: 'http://localhost:11434',
+      ollamaModel: 'qwen3.5:4b',
+    });
+    expect(ollama).toBeInstanceOf(OllamaProvider);
+    expect(ollama.name).toBe('ollama');
+    expect(ollama.modelName).toBe('qwen3.5:4b');
+
+    // Production strictly forbids Ollama
+    expect(() =>
+      createAiProvider({
+        provider: 'ollama',
+        nodeEnv: 'production',
+        ollamaModel: 'qwen3.5:4b',
+      }),
+    ).toThrow(/forbidden in production/i);
+
+    // Production with Gemini + API key returns GeminiProvider with verified default model
+    const gemini = createAiProvider({
+      provider: 'gemini',
+      nodeEnv: 'production',
+      geminiApiKey: 'test-key-not-real',
+      geminiModel: 'gemini-2.5-flash',
+    });
+    expect(gemini).toBeInstanceOf(GeminiProvider);
+    expect(gemini.name).toBe('gemini');
+    expect(gemini.modelName).toBe('gemini-2.5-flash');
+
+    // Missing Gemini API key falls back to explicit NullProvider rather than crashing or faking
+    const missingKey = createAiProvider({
+      provider: 'gemini',
+      nodeEnv: 'production',
+      geminiApiKey: '',
+    });
+    expect(missingKey.name).toBe('null');
   });
 });

@@ -33,13 +33,13 @@ const WORKFLOW_STEPS = [
     step: '02',
     title: 'AST Parse & Multigraph',
     description:
-      'Parses JavaScript, TypeScript, and Java via ts-morph and Tree-sitter WASM to extract symbols, imports, call edges, routes, and data models.',
+      'Parses JavaScript, TypeScript, Java, and Kotlin into symbols, imports, call edges, routes, and full directory/file inventories.',
   },
   {
     step: '03',
-    title: 'Deterministic Rules & Proof',
+    title: 'Hybrid Rules & Grounded AI',
     description:
-      'Runs 16 deterministic security, reliability, and architecture rules plus Tarjan cycle detection, attaching exact file-line evidence to every finding.',
+      'Runs 16 deterministic security, reliability, and architecture rules plus evidence-validated hybrid AI reasoning over bounded code context.',
   },
   {
     step: '04',
@@ -51,17 +51,17 @@ const WORKFLOW_STEPS = [
 
 const CAPABILITIES = [
   {
-    eyebrow: '01 · Repository Analysis',
-    title: 'Evidence-backed engineering reports',
+    eyebrow: '01 · Hybrid Engineering Reports',
+    title: 'Evidence-backed 9-section engineering reports',
     description:
-      'Seven structured sections covering stack detection, architecture layers, APIs, data models, security observations, quality metrics, and honest coverage limits.',
+      'Detailed repository assessment covering project understanding, architecture, dependencies, code quality, security, performance risks, technical debt, and AI synthesis.',
     bullets: [
-      'Every claim distinguishes Detected, Inferred, and AI interpretation by badge',
+      'Every claim distinguishes Deterministic, Inferred, and AI interpretation by badge',
       'Clickable file-line evidence dialog pinned to commit SHA with secrets redacted',
-      'One-click vector PDF export with table of contents and charts',
+      'One-click vector PDF export with table of contents, tables, and charts',
     ],
     icon: FileText,
-    meta: '7 sections · 16 deterministic rules · PDF export',
+    meta: '9 sections · 16 deterministic rules · Hybrid AI · PDF export',
   },
   {
     eyebrow: '02 · Architecture Flowcharts',
@@ -90,17 +90,17 @@ const CAPABILITIES = [
     meta: 'Tarjan SCC cycles · 3-hop reverse impact · Graph & Table',
   },
   {
-    eyebrow: '04 · Code Improvements',
-    title: 'Prioritized recommendations with reviewable diffs',
+    eyebrow: '04 · Code & Product Improvements',
+    title: 'Engineering remediations + repository-specific product features',
     description:
-      'Turn static findings into an ordered remediation queue with side-by-side CodeMirror 6 diffs, explicit SHA-256 approval, and downloadable patches.',
+      'Separates evidence-backed code improvements (with reviewable CodeMirror 6 diffs and SHA-256 approval) from tailored new product feature recommendations.',
     bullets: [
-      'Approval cryptographically bound to the exact SHA-256 hash of the reviewed diff',
-      'Isolated in-memory overlay syntax verification — never pushes to your repository',
+      'Category A: prioritized engineering improvements with isolated overlay diffs & .patch download',
+      'Category B: domain-specific new product features with backend, frontend, and DB plans',
       'Protected paths (.github/workflows, lockfiles, .env) strictly blocked from modification',
     ],
     icon: Wrench,
-    meta: 'CodeMirror 6 diffs · SHA-256 approval · .patch download',
+    meta: 'Code Improvements + Product Features · SHA-256 approval',
   },
 ];
 
@@ -124,10 +124,16 @@ const SUPPORTED_STACKS = [
     depth: 'Full AST, classes, annotations, DI calls & routes',
   },
   {
+    language: 'Kotlin',
+    parser: 'Kotlin structural parser',
+    frameworks: 'Android, Jetpack Compose, Spring Boot, Ktor',
+    depth: 'Packages, classes, data models, Activities, Composables & call flows',
+  },
+  {
     language: 'Other Languages',
     parser: 'Repository inventory & manifest scanner',
-    frameworks: 'Kotlin, Python, Go, Rust, etc.',
-    depth: 'File counts & coverage reported honestly without guessing AST',
+    frameworks: 'Python, Go, Rust, XML, Gradle, YAML, etc.',
+    depth: 'Full directory & file inventory graph plus manifest detection',
   },
 ];
 
@@ -262,7 +268,7 @@ export function LandingPage() {
             >
               <div className="inline-flex items-center gap-2 rounded-[6px] border border-[#E5E3DC] bg-white px-2.5 py-1 text-[11px] font-medium text-[#525B65] shadow-[0_1px_2px_rgba(17,24,39,0.03)]">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#0F766E]" />
-                <span>Static Codebase Intelligence · JS, TypeScript &amp; Java</span>
+                <span>Hybrid Repository Intelligence · JS, TypeScript, Java &amp; Kotlin</span>
               </div>
 
               <h1 className="mt-5 text-4xl font-semibold tracking-[-0.03em] text-[#14171A] sm:text-5xl sm:leading-[1.08]">
@@ -616,9 +622,9 @@ export function LandingPage() {
               <span className="text-sm">CodeAtlas AI</span>
             </Link>
             <p className="mt-3 max-w-sm leading-relaxed text-[#525B65]">
-              Evidence-backed static repository intelligence for JavaScript, TypeScript, and Java
-              codebases. Built with deterministic AST parsing, graph analysis, and explicit static
-              certainty.
+              Hybrid repository intelligence for JavaScript, TypeScript, Java, and Kotlin codebases.
+              Built with deterministic AST parsing, multigraph analysis, and evidence-grounded AI
+              insights.
             </p>
           </div>
 

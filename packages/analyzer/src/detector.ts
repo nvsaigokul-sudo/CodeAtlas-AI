@@ -79,8 +79,15 @@ export function detectTechnologies(
               frameworks.add('React Router');
             }
             if (name === 'next') frameworks.add('Next.js');
+            if (name === 'vite') frameworks.add('Vite');
+            if (name === 'tailwindcss') frameworks.add('Tailwind CSS');
+            if (name === '@tanstack/react-query') frameworks.add('TanStack Query');
+            if (name === 'zustand') frameworks.add('Zustand');
+            if (name === '@xyflow/react') frameworks.add('React Flow');
             if (name === 'mongoose') frameworks.add('Mongoose');
             if (name === 'prisma' || name === '@prisma/client') frameworks.add('Prisma');
+            if (name === '@supabase/supabase-js') frameworks.add('Supabase');
+            if (name === 'pg' || name === 'postgres') frameworks.add('PostgreSQL');
             if (name === 'fastify') frameworks.add('Fastify');
             if (name === '@nestjs/core') frameworks.add('NestJS');
             if (name === 'vitest') testFrameworks.add('Vitest');
@@ -130,9 +137,80 @@ export function detectTechnologies(
       if (manifest.content.includes('org.springframework.boot')) {
         frameworks.add('Spring Boot');
       }
+      if (
+        manifest.content.includes('android.application') ||
+        manifest.content.includes('com.android.application') ||
+        /\bandroid\s*\{/.test(manifest.content)
+      ) {
+        frameworks.add('Android');
+      }
+      if (
+        manifest.content.includes('kotlin.compose') ||
+        manifest.content.includes('compose') ||
+        manifest.content.includes('androidx.compose')
+      ) {
+        frameworks.add('Jetpack Compose');
+      }
+      if (manifest.content.includes('postgresql')) {
+        frameworks.add('PostgreSQL');
+      }
+      if (
+        manifest.content.includes('SUPABASE') ||
+        manifest.content.toLowerCase().includes('supabase')
+      ) {
+        frameworks.add('Supabase');
+      }
       if (manifest.content.includes('junit')) {
         testFrameworks.add('JUnit');
       }
+      // Extract quoted Gradle string dependencies: implementation("group:artifact:version")
+      const gradleDepRe =
+        /(implementation|api|testImplementation|androidTestImplementation|compileOnly|runtimeOnly)\s*\(\s*["']([^"':]+:[^"':]+)(?::([^"']+))?["']\s*\)/g;
+      let gm: RegExpExecArray | null;
+      while ((gm = gradleDepRe.exec(manifest.content)) !== null) {
+        const cfg = gm[1]!;
+        const name = gm[2]!;
+        const ver = gm[3] ?? 'managed';
+        const exact = cleanExactVersion(ver);
+        dependencies.push({
+          name,
+          version: ver,
+          ...(exact ? { exactVersion: exact } : {}),
+          ecosystem: 'Gradle',
+          dev: cfg.toLowerCase().includes('test'),
+          sourceFile: manifest.path,
+        });
+      }
+    } else if (manifest.path.endsWith('libs.versions.toml')) {
+      packageManagers.add('Gradle');
+      const versions: Record<string, string> = {};
+      const verRe = /^\s*([A-Za-z0-9_-]+)\s*=\s*["']([^"']+)["']/gm;
+      let vm: RegExpExecArray | null;
+      const versionsSection = manifest.content.split('[libraries]')[0] ?? manifest.content;
+      while ((vm = verRe.exec(versionsSection)) !== null) {
+        versions[vm[1]!] = vm[2]!;
+      }
+      const libRe =
+        /^\s*([A-Za-z0-9_-]+)\s*=\s*\{\s*(?:group\s*=\s*["']([^"']+)["']\s*,\s*name\s*=\s*["']([^"']+)["']|module\s*=\s*["']([^"']+)["'])(?:[^}]*version\.ref\s*=\s*["']([^"']+)["']|[^}]*version\s*=\s*["']([^"']+)["'])?[^}]*\}/gm;
+      let lm: RegExpExecArray | null;
+      while ((lm = libRe.exec(manifest.content)) !== null) {
+        const modName = lm[4] ?? `${lm[2]}:${lm[3]}`;
+        const rawVer = (lm[5] ? versions[lm[5]] : lm[6]) ?? 'managed';
+        const exact = cleanExactVersion(rawVer);
+        dependencies.push({
+          name: modName,
+          version: rawVer,
+          ...(exact ? { exactVersion: exact } : {}),
+          ecosystem: 'Gradle',
+          dev: /junit|espresso|test/i.test(modName),
+          sourceFile: manifest.path,
+        });
+        if (modName.includes('androidx.compose')) frameworks.add('Jetpack Compose');
+        if (modName.includes('postgresql')) frameworks.add('PostgreSQL');
+        if (modName.includes('junit')) testFrameworks.add('JUnit');
+      }
+    } else if (manifest.path.toLowerCase().endsWith('androidmanifest.xml')) {
+      frameworks.add('Android');
     }
   }
 
@@ -146,6 +224,13 @@ export function detectTechnologies(
       if (r.framework === 'express') frameworks.add('Express');
       if (r.framework === 'spring') frameworks.add('Spring Boot');
       if (r.framework === 'react-router') frameworks.add('React Router');
+      if (r.framework === 'android') frameworks.add('Android');
+      if (r.framework === 'ktor') frameworks.add('Ktor');
+    }
+    for (const s of pr.symbols) {
+      if (s.annotations.some((a) => a.includes('@Composable'))) {
+        frameworks.add('Jetpack Compose');
+      }
     }
     for (const m of pr.models) {
       if (m.framework === 'mongoose') frameworks.add('Mongoose');

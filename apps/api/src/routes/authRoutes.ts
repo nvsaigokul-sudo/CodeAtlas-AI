@@ -116,6 +116,7 @@ export function createAuthRouter(): Router {
     const env = getEnv();
     res.json({
       googleClientId: env.GOOGLE_CLIENT_ID || null,
+      googleConfigured: Boolean(env.GOOGLE_CLIENT_ID),
       emailDeliveryConfigured: env.EMAIL_PROVIDER !== 'console' && Boolean(env.EMAIL_API_KEY),
     });
   });
@@ -455,12 +456,33 @@ export function createAuthRouter(): Router {
           await byEmail.save();
           user = byEmail;
         } else {
-          user = await UserModel.create({
-            name: identity.name.slice(0, 80),
-            email: identity.email,
-            googleSub: identity.sub,
-            emailVerifiedAt: new Date(),
-          });
+          try {
+            user = await UserModel.create({
+              name: identity.name.slice(0, 80),
+              email: identity.email,
+              googleSub: identity.sub,
+              emailVerifiedAt: new Date(),
+            });
+          } catch (createErr: unknown) {
+            if (
+              createErr &&
+              typeof createErr === 'object' &&
+              'code' in createErr &&
+              (createErr as { code?: unknown }).code === 11000
+            ) {
+              const existingSub = await UserModel.findOne({ googleSub: identity.sub });
+              if (existingSub) {
+                user = existingSub;
+              } else {
+                throw new AppError(
+                  ERROR_CODES.ACCOUNT_LINK_REQUIRED,
+                  'An account with this email already exists. Log in with your password and link Google in Settings.',
+                );
+              }
+            } else {
+              throw createErr;
+            }
+          }
         }
       }
 

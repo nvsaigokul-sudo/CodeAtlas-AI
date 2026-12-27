@@ -45,6 +45,7 @@ import {
   claimAndRunNextJob,
   createInitialStages,
 } from '../jobs/queue.js';
+import { createAiProvider } from '@codeatlas/ai';
 import { generateReportPdfBuffer } from '../report/pdfGenerator.js';
 import type { ReportCharts, ReportSection } from '../report/assembler.js';
 
@@ -145,6 +146,36 @@ async function cloneCachedAnalysis(
 
 export function createAnalysisRouter(): Router {
   const router = Router();
+
+  // GET /ai/health — explicit non-secret AI provider health check (dev/test or authenticated user only, never exposes secrets)
+  router.get('/ai/health', async (req, res, next) => {
+    try {
+      const env = getEnv();
+      if (env.NODE_ENV === 'production' && (!req.sessionData || req.sessionData.isGuest)) {
+        throw new AppError(ERROR_CODES.AUTH_REQUIRED, 'Authentication required.');
+      }
+      const provider = createAiProvider({
+        provider: env.AI_PROVIDER,
+        nodeEnv: env.NODE_ENV,
+        geminiApiKey: env.GEMINI_API_KEY || env.AI_API_KEY,
+        geminiModel: env.GEMINI_MODEL || env.AI_MODEL,
+        ollamaBaseUrl: env.OLLAMA_BASE_URL,
+        ollamaModel: env.OLLAMA_MODEL,
+        maxRpm: env.AI_MAX_RPM,
+      });
+      const status = provider.checkHealth
+        ? await provider.checkHealth()
+        : {
+            provider: provider.name,
+            model: provider.modelName,
+            available: provider.name !== 'null',
+            checkedAt: new Date().toISOString(),
+          };
+      res.json(status);
+    } catch (err) {
+      next(err);
+    }
+  });
 
   // POST /repositories/preview
   router.post('/repositories/preview', requireSession, async (req, res, next) => {
@@ -542,6 +573,9 @@ export function createAnalysisRouter(): Router {
         coverage: analysis.coverage,
         limitations: analysis.limitations,
         aiStatus: report.aiStatus,
+        aiProvider: (report as { aiProvider?: string }).aiProvider ?? 'null',
+        aiModel: (report as { aiModel?: string }).aiModel ?? 'none',
+        aiErrors: (report as { aiErrors?: string[] }).aiErrors ?? [],
         droppedAiClaims: report.droppedAiClaims,
         findings: findings.map((f) => ({
           id: f._id.toString(),
@@ -549,8 +583,14 @@ export function createAnalysisRouter(): Router {
           category: f.category,
           severity: f.severity,
           status: f.status,
+          confidence:
+            (f as { confidence?: string }).confidence ??
+            (f.status === 'confirmed' ? 'high' : 'medium'),
+          analysisMethod: (f as { analysisMethod?: string }).analysisMethod ?? 'deterministic_rule',
           title: f.title,
           description: f.description,
+          suggestedResolution: (f as { suggestedResolution?: string }).suggestedResolution ?? '',
+          lineReference: (f as { lineReference?: string }).lineReference ?? '',
           evidenceIds: f.evidenceIds,
           nodeKeys: f.nodeKeys,
           affectedFiles: f.affectedFiles,

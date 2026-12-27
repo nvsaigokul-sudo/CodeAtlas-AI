@@ -139,7 +139,7 @@ export async function generateReportPdfBuffer(input: PdfReportInput): Promise<Bu
     { text: '', pageBreak: 'after' },
   ];
 
-  // 7 Report Sections
+  // 9 Engineering Report Sections
   for (const section of input.sections) {
     content.push({
       text: redactSecrets(section.title),
@@ -166,6 +166,29 @@ export async function generateReportPdfBuffer(input: PdfReportInput): Promise<Bu
         style: 'body',
         margin: [0, 0, 0, 6],
       });
+      if (block.items && block.items.length > 0) {
+        const cols = Object.keys(block.items[0]!).slice(0, 5);
+        if (cols.length > 0) {
+          const itemRows: unknown[][] = [
+            cols.map((c) => ({ text: c.toUpperCase(), style: 'th' })),
+            ...block.items.slice(0, 15).map((row) =>
+              cols.map((c) => ({
+                text: redactSecrets(String(row[c] ?? '—')).slice(0, 180),
+                style: 'td',
+              })),
+            ),
+          ];
+          content.push({
+            table: {
+              headerRows: 1,
+              widths: cols.map(() => '*'),
+              body: itemRows,
+            },
+            layout: 'lightHorizontalLines',
+            margin: [0, 2, 0, 8],
+          });
+        }
+      }
     }
   }
 

@@ -283,7 +283,7 @@ export class JavaParser implements LanguageParser {
         const body = child.childForFieldName('body');
         if (!body) continue;
 
-        // First pass: collect field types (for DI call resolution)
+        // First pass: collect field types and constructor injection parameter types (for DI call resolution)
         for (const member of body.namedChildren) {
           if (member.type === 'field_declaration') {
             const typeField = member.childForFieldName('type');
@@ -291,6 +291,19 @@ export class JavaParser implements LanguageParser {
             const varName = declarator?.childForFieldName('name')?.text;
             if (typeField && varName) {
               fieldTypes[varName] = typeField.text.replace(/<.*>/, '');
+            }
+          } else if (member.type === 'constructor_declaration') {
+            const ctorParams = member.childForFieldName('parameters');
+            if (ctorParams) {
+              for (const p of ctorParams.namedChildren) {
+                if (p.type === 'formal_parameter') {
+                  const pt = p.childForFieldName('type')?.text;
+                  const pn = p.childForFieldName('name')?.text;
+                  if (pt && pn) {
+                    fieldTypes[pn] = pt.replace(/<.*>/, '');
+                  }
+                }
+              }
             }
           }
         }

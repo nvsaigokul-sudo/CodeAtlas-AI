@@ -8,6 +8,7 @@ import type {
   DependencyCycle,
   GraphEdge,
   GraphNode,
+  RepositoryInventoryInput,
 } from './types.js';
 import { inferExecutionFlows } from './flowInference.js';
 
@@ -155,7 +156,7 @@ export function computeImpact(
   const incomingAdj = new Map<string, GraphEdge[]>();
 
   for (const e of edges) {
-    if (e.edgeKind === 'contains') continue;
+    if (e.edgeKind === 'contains' || e.edgeKind === 'exports') continue;
     const list = incomingAdj.get(e.to) ?? [];
     list.push(e);
     incomingAdj.set(e.to, list);
@@ -235,6 +236,7 @@ export function aggregateGraphView(
 
   function buildDirectoryLevel() {
     const dirNodes = nodes.filter((n) => n.nodeKind === 'directory');
+    const dirKeySet = new Set(dirNodes.map((n) => n.key));
     const fileToDir = new Map<string, string>();
     for (const n of nodes) {
       if (n.nodeKind === 'file') {
@@ -245,7 +247,13 @@ export function aggregateGraphView(
 
     const aggEdges = new Map<string, GraphEdge>();
     for (const e of filterEdges(edges)) {
-      if (e.edgeKind === 'contains') continue;
+      if (e.edgeKind === 'contains') {
+        // Preserve parent directory -> child directory hierarchy edges
+        if (dirKeySet.has(e.from) && dirKeySet.has(e.to)) {
+          addEdgeUnique(aggEdges, 'contains', e.from, e.to, e.confidence, 'contains');
+        }
+        continue;
+      }
       const fromDir = fileToDir.get(e.from);
       const toDir = fileToDir.get(e.to);
       if (fromDir && toDir && fromDir !== toDir) {
@@ -368,16 +376,49 @@ export function aggregateGraphView(
   };
 }
 
-export function buildRepositoryGraph(files: AnalyzerFileResult[]): BuiltGraph {
+export function buildRepositoryGraph(
+  files: AnalyzerFileResult[],
+  inventory?: RepositoryInventoryInput,
+): BuiltGraph {
   const nodeMap = new Map<string, GraphNode>();
   const edgeMap = new Map<string, GraphEdge>();
 
   const symbolsByFile = new Map<string, AnalyzerSymbol[]>();
   const symbolsByName = new Map<string, AnalyzerSymbol[]>();
   const symbolsByQualified = new Map<string, AnalyzerSymbol[]>();
+  const symbolsByPackage = new Map<string, AnalyzerSymbol[]>();
   const routeNodeKeyMap = new Map<string, { route: AnalyzerRoute; key: string }[]>();
 
   let unresolvedCalls = 0;
+
+  // Helper: ensure full directory hierarchy exists (root '.' -> 'app' -> 'app/src' -> ...)
+  function ensureDirectoryHierarchy(dirPath: string): string {
+    const normalized = dirPath || '.';
+    const key = makeNodeKey('directory', normalized);
+    if (!nodeMap.has(key)) {
+      const parentDir =
+        normalized === '.'
+          ? undefined
+          : path.posix.dirname(normalized) === '.'
+            ? '.'
+            : path.posix.dirname(normalized);
+      const parentKey = parentDir !== undefined ? ensureDirectoryHierarchy(parentDir) : undefined;
+      nodeMap.set(key, {
+        key,
+        nodeKind: 'directory',
+        name: normalized === '.' ? '(root)' : normalized,
+        qualifiedName: normalized,
+        path: normalized,
+        lines: [1, 1],
+        ...(parentKey ? { parentKey } : {}),
+        metrics: { fanIn: 0, fanOut: 0, fileCount: 0 },
+      });
+      if (parentKey) {
+        addEdgeUnique(edgeMap, 'contains', parentKey, key, 'high');
+      }
+    }
+    return key;
+  }
 
   // 1. Register directory, file, external package, symbol, and route nodes
   const dirFileCounts = new Map<string, number>();
@@ -385,19 +426,7 @@ export function buildRepositoryGraph(files: AnalyzerFileResult[]): BuiltGraph {
   for (const file of files) {
     const dirPath = getDirPath(file.path) || '.';
     dirFileCounts.set(dirPath, (dirFileCounts.get(dirPath) ?? 0) + 1);
-
-    const dirKey = makeNodeKey('directory', dirPath);
-    if (!nodeMap.has(dirKey)) {
-      nodeMap.set(dirKey, {
-        key: dirKey,
-        nodeKind: 'directory',
-        name: dirPath === '.' ? '(root)' : dirPath,
-        qualifiedName: dirPath,
-        path: dirPath,
-        lines: [1, 1],
-        metrics: { fanIn: 0, fanOut: 0, fileCount: 0 },
-      });
-    }
+    const dirKey = ensureDirectoryHierarchy(dirPath);
 
     const fileKey = makeNodeKey('file', file.path);
     nodeMap.set(fileKey, {
@@ -411,6 +440,7 @@ export function buildRepositoryGraph(files: AnalyzerFileResult[]): BuiltGraph {
       metrics: { fanIn: 0, fanOut: 0, lineCount: file.lineCount },
       meta: {
         language: file.language,
+        astParsed: true,
         isTestFile: file.isTestFile,
         isServerBootstrap: file.isServerBootstrap,
         hasMainMethod: file.hasMainMethod,
@@ -438,6 +468,9 @@ export function buildRepositoryGraph(files: AnalyzerFileResult[]): BuiltGraph {
         },
       });
       addEdgeUnique(edgeMap, 'contains', fileKey, sym.key, 'high');
+      if (sym.exported) {
+        addEdgeUnique(edgeMap, 'exports', fileKey, sym.key, 'high', 'exports', sym.startLine);
+      }
 
       const byName = symbolsByName.get(sym.name) ?? [];
       byName.push(sym);
@@ -446,6 +479,12 @@ export function buildRepositoryGraph(files: AnalyzerFileResult[]): BuiltGraph {
       const byQual = symbolsByQualified.get(sym.qualifiedName) ?? [];
       byQual.push(sym);
       symbolsByQualified.set(sym.qualifiedName, byQual);
+
+      if (file.packageName) {
+        const byPkg = symbolsByPackage.get(file.packageName) ?? [];
+        byPkg.push(sym);
+        symbolsByPackage.set(file.packageName, byPkg);
+      }
     }
 
     // Routes
@@ -473,12 +512,50 @@ export function buildRepositoryGraph(files: AnalyzerFileResult[]): BuiltGraph {
       });
       addEdgeUnique(edgeMap, 'contains', fileKey, routeKey, 'high');
 
-      if (route.framework === 'express' || route.framework === 'spring') {
+      if (
+        route.framework === 'express' ||
+        route.framework === 'spring' ||
+        route.framework === 'ktor'
+      ) {
         const lookupKey = `${route.method.toUpperCase()} ${route.fullPath}`;
         const list = routeNodeKeyMap.get(lookupKey) ?? [];
         list.push({ route, key: routeKey });
         routeNodeKeyMap.set(lookupKey, list);
       }
+    }
+  }
+
+  // 1b. Register full repository directory & file inventory (including non-AST / unsupported-language files)
+  if (inventory?.inventoryFiles) {
+    for (const invFile of inventory.inventoryFiles) {
+      const fileKey = makeNodeKey('file', invFile.path);
+      if (nodeMap.has(fileKey)) continue;
+      const dirPath = getDirPath(invFile.path) || '.';
+      dirFileCounts.set(dirPath, (dirFileCounts.get(dirPath) ?? 0) + 1);
+      const dirKey = ensureDirectoryHierarchy(dirPath);
+      nodeMap.set(fileKey, {
+        key: fileKey,
+        nodeKind: 'file',
+        name: path.posix.basename(invFile.path),
+        qualifiedName: invFile.path,
+        path: invFile.path,
+        lines: [1, 1],
+        parentKey: dirKey,
+        metrics: { fanIn: 0, fanOut: 0, lineCount: 0 },
+        meta: {
+          language: invFile.language,
+          astParsed: false,
+          isTestFile: invFile.isTestFile,
+          sizeBytes: invFile.sizeBytes,
+        },
+      });
+      addEdgeUnique(edgeMap, 'contains', dirKey, fileKey, 'high');
+    }
+  }
+
+  if (inventory?.directoryTree) {
+    for (const dir of inventory.directoryTree) {
+      ensureDirectoryHierarchy(dir);
     }
   }
 
@@ -498,12 +575,12 @@ export function buildRepositoryGraph(files: AnalyzerFileResult[]): BuiltGraph {
     const localExact = localSyms.find((s) => s.qualifiedName === name || s.name === name);
     if (localExact) return { symbol: localExact, confidence: 'high' };
 
-    // 2. Declared receiver type (Java DI / class method call like userService.findAll -> UserService.findAll)
+    // 2. Declared receiver type (Java/Kotlin DI or typed instance method call: api.login -> SeatSpotApi.login)
     if (receiverType) {
       const qual = `${receiverType}.${name}`;
       const byQual = symbolsByQualified.get(qual);
       if (byQual && byQual.length === 1) {
-        return { symbol: byQual[0]!, confidence: 'medium' };
+        return { symbol: byQual[0]!, confidence: 'high' };
       }
       const byType = symbolsByName.get(receiverType);
       if (byType && byType.length === 1) {
@@ -521,7 +598,14 @@ export function buildRepositoryGraph(files: AnalyzerFileResult[]): BuiltGraph {
       }
     }
 
-    // 4. Unique global qualified or simple name match (low confidence)
+    // 4. Same JVM/Kotlin package match (Kotlin & Java allow calling same-package symbols without explicit import)
+    if (file.packageName) {
+      const pkgSyms = symbolsByPackage.get(file.packageName) ?? [];
+      const pkgMatch = pkgSyms.find((s) => s.qualifiedName === name || s.name === name);
+      if (pkgMatch) return { symbol: pkgMatch, confidence: 'high' };
+    }
+
+    // 5. Unique global qualified or simple name match
     const qualMatches = symbolsByQualified.get(name);
     if (qualMatches && qualMatches.length === 1) {
       return { symbol: qualMatches[0]!, confidence: 'medium' };
@@ -557,6 +641,15 @@ export function buildRepositoryGraph(files: AnalyzerFileResult[]): BuiltGraph {
         const targetFileKey = makeNodeKey('file', imp.resolvedPath);
         if (nodeMap.has(targetFileKey)) {
           addEdgeUnique(edgeMap, 'imports', fileKey, targetFileKey, 'high', undefined, imp.line);
+          const targetSyms = symbolsByFile.get(imp.resolvedPath) ?? [];
+          for (const importedName of imp.importedNames) {
+            const symMatch = targetSyms.find(
+              (s) => s.name === importedName || s.qualifiedName === importedName,
+            );
+            if (symMatch) {
+              addEdgeUnique(edgeMap, 'uses', fileKey, symMatch.key, 'high', 'uses', imp.line);
+            }
+          }
         }
       }
     }
@@ -580,14 +673,17 @@ export function buildRepositoryGraph(files: AnalyzerFileResult[]): BuiltGraph {
       }
       const resolvedHandler = resolveSymbolFromFile(file, route.handlerName);
       if (resolvedHandler) {
-        const edgeKind: EdgeKind = route.framework === 'react-router' ? 'renders' : 'handles_route';
+        const edgeKind: EdgeKind =
+          route.framework === 'react-router' || route.framework === 'android'
+            ? 'renders'
+            : 'handles_route';
         addEdgeUnique(
           edgeMap,
           edgeKind,
           routeKey,
           resolvedHandler.symbol.key,
           resolvedHandler.confidence,
-          route.framework === 'react-router' ? 'route' : 'handler',
+          route.framework === 'react-router' || route.framework === 'android' ? 'route' : 'handler',
           route.line,
         );
       }
@@ -668,6 +764,21 @@ export function buildRepositoryGraph(files: AnalyzerFileResult[]): BuiltGraph {
             call.conditionLabel,
             call.line,
           );
+          // For same-package JVM/Kotlin cross-file calls without explicit import, also record file-level import dependency
+          if (resolved.symbol.path !== file.path) {
+            const targetFileKey = makeNodeKey('file', resolved.symbol.path);
+            if (nodeMap.has(targetFileKey)) {
+              addEdgeUnique(
+                edgeMap,
+                'imports',
+                fileKey,
+                targetFileKey,
+                'medium',
+                'same-package',
+                call.line,
+              );
+            }
+          }
         } else if (
           ![
             'console',
@@ -711,9 +822,9 @@ export function buildRepositoryGraph(files: AnalyzerFileResult[]): BuiltGraph {
   const nodes = Array.from(nodeMap.values());
   const edges = Array.from(edgeMap.values());
 
-  // 3. Compute fan-in, fan-out, and entry-point reachability
+  // 3. Compute fan-in, fan-out, and entry-point reachability (exclude structural contains/exports edges)
   for (const e of edges) {
-    if (e.edgeKind === 'contains') continue;
+    if (e.edgeKind === 'contains' || e.edgeKind === 'exports') continue;
     const fromNode = nodeMap.get(e.from);
     const toNode = nodeMap.get(e.to);
     if (fromNode) fromNode.metrics.fanOut++;

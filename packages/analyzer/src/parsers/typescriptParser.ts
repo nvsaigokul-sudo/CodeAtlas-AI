@@ -383,10 +383,11 @@ export class TypeScriptParser implements LanguageParser {
       }
     }
 
-    // 1. Imports
+    // 1. Imports (ESM import declarations)
     for (const imp of sf.getImportDeclarations()) {
       const specifier = imp.getModuleSpecifierValue();
-      const isExternal = !specifier.startsWith('.') && !specifier.startsWith('/');
+      const isAliasImport = specifier.startsWith('@/') || specifier.startsWith('~/');
+      const isExternal = !specifier.startsWith('.') && !specifier.startsWith('/') && !isAliasImport;
       const importedNames: string[] = [];
       const def = imp.getDefaultImport();
       if (def) importedNames.push(def.getText());
@@ -404,6 +405,35 @@ export class TypeScriptParser implements LanguageParser {
         ...(isExternal ? { externalPackage: extractExternalPackage(specifier) } : {}),
         importedNames,
         line: imp.getStartLineNumber(),
+      });
+    }
+
+    // 1b. CommonJS require(...) imports
+    for (const vd of sf.getVariableDeclarations()) {
+      const init = vd.getInitializer();
+      if (!init || !Node.isCallExpression(init)) continue;
+      if (init.getExpression().getText() !== 'require') continue;
+      const reqArgs = init.getArguments();
+      if (reqArgs.length < 1) continue;
+      const specifier = stripQuotes(reqArgs[0]!.getText());
+      if (!specifier) continue;
+      const isAliasImport = specifier.startsWith('@/') || specifier.startsWith('~/');
+      const isExternal = !specifier.startsWith('.') && !specifier.startsWith('/') && !isAliasImport;
+      const importedNames: string[] = [];
+      const nameNode = vd.getNameNode();
+      if (Node.isObjectBindingPattern(nameNode)) {
+        for (const el of nameNode.getElements()) {
+          importedNames.push(el.getName());
+        }
+      } else {
+        importedNames.push(vd.getName());
+      }
+      imports.push({
+        specifier,
+        isExternal,
+        ...(isExternal ? { externalPackage: extractExternalPackage(specifier) } : {}),
+        importedNames,
+        line: vd.getStartLineNumber(),
       });
     }
 
@@ -679,20 +709,49 @@ export class TypeScriptParser implements LanguageParser {
             ) {
               const rawPath = stripQuotes(first.getText());
               if (rawPath.startsWith('/')) {
-                const argNames = args
-                  .slice(1)
-                  .map((a) =>
-                    a.getKind() === SyntaxKind.Identifier ? a.getText() : a.getText().slice(0, 40),
-                  );
-                const handlerName = argNames[argNames.length - 1] ?? 'anonymousHandler';
-                const middlewares = argNames.slice(0, -1);
                 const httpMethod = method.toUpperCase();
+                const normPath = normalizeRoutePath(rawPath);
+                const lastArg = args[args.length - 1]!;
+                const middlewareArgs = args.slice(1, -1);
+                const middlewares = middlewareArgs.map((a) =>
+                  a.getKind() === SyntaxKind.Identifier ? a.getText() : a.getText().slice(0, 40),
+                );
+                let handlerName: string;
+                if (lastArg.getKind() === SyntaxKind.Identifier) {
+                  handlerName = lastArg.getText();
+                } else if (Node.isArrowFunction(lastArg) || Node.isFunctionExpression(lastArg)) {
+                  // Extract inline Express route handler as a real symbol so flows trace its calls!
+                  handlerName = `${httpMethod}_${normPath.replace(/[^A-Za-z0-9_]/g, '_')}_L${line}`;
+                  const sig = lastArg
+                    .getParameters()
+                    .map((p) => p.getName())
+                    .join(',');
+                  const bodyInfo = inspectFunctionBody(lastArg, knownModels);
+                  symbols.push({
+                    key: makeNodeKey('function', file.path, handlerName, sig),
+                    kind: 'function',
+                    name: handlerName,
+                    qualifiedName: handlerName,
+                    signature: sig,
+                    path: file.path,
+                    startLine: lastArg.getStartLineNumber(),
+                    endLine: lastArg.getEndLineNumber(),
+                    exported: false,
+                    isAsync: lastArg.isAsync(),
+                    extendsNames: [],
+                    implementsNames: [],
+                    annotations: [`express:${httpMethod} ${normPath}`],
+                    ...bodyInfo,
+                  });
+                } else {
+                  handlerName = lastArg.getText().slice(0, 40);
+                }
                 const hasAuthIndicator =
                   middlewares.some((m) => AUTH_NAME_RE.test(m)) || AUTH_NAME_RE.test(handlerName);
                 routes.push({
                   method: httpMethod,
-                  path: normalizeRoutePath(rawPath),
-                  fullPath: normalizeRoutePath(rawPath),
+                  path: normPath,
+                  fullPath: normPath,
                   routerVar: receiver,
                   middlewares,
                   handlerName,
@@ -726,9 +785,15 @@ export class TypeScriptParser implements LanguageParser {
         }
       }
 
-      // React Router <Route path="/orders" element={<OrdersPage />} />
-      if (desc.getKind() === SyntaxKind.JsxSelfClosingElement) {
-        const jsx = desc.asKindOrThrow(SyntaxKind.JsxSelfClosingElement);
+      // React Router <Route path="/orders" element={<OrdersPage />} /> or opening <Route path="/a" element={<Layout />}>
+      if (
+        desc.getKind() === SyntaxKind.JsxSelfClosingElement ||
+        desc.getKind() === SyntaxKind.JsxOpeningElement
+      ) {
+        const jsx =
+          desc.getKind() === SyntaxKind.JsxSelfClosingElement
+            ? desc.asKindOrThrow(SyntaxKind.JsxSelfClosingElement)
+            : desc.asKindOrThrow(SyntaxKind.JsxOpeningElement);
         if (jsx.getTagNameNode().getText() === 'Route') {
           let routePath = '';
           let componentName = '';

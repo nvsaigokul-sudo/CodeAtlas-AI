@@ -78,7 +78,7 @@ export interface RuleParseFileInput {
     handlerName: string;
     filePath: string;
     line: number;
-    framework: 'express' | 'spring' | 'react-router';
+    framework: 'express' | 'spring' | 'react-router' | 'android' | 'ktor';
     hasAuthIndicator: boolean;
     isMutating: boolean;
   }>;

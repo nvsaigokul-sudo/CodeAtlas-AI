@@ -197,7 +197,7 @@ export const mnt04PossiblyUnusedExport: RuleDefinition = {
   run(ctx) {
     const inboundTargets = new Set<string>();
     for (const e of ctx.graph.edges) {
-      if (e.edgeKind !== 'contains') {
+      if (e.edgeKind !== 'contains' && e.edgeKind !== 'exports') {
         inboundTargets.add(e.to);
       }
     }

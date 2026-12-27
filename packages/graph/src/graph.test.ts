@@ -57,4 +57,20 @@ describe('packages/graph — multigraph, cycles, impact, and flows', () => {
     expect(names.some((n) => n.includes('UserService.findAll'))).toBe(true);
     expect(names.some((n) => n.includes('UserRepository'))).toBe(true);
   });
+
+  it('populates full directory hierarchy & file inventory even for unsupported-language repositories', async () => {
+    const analyzed = await analyzeDirectory(path.join(FIXTURES, 'unsupported'));
+    const graph = buildRepositoryGraph(analyzed.parseResults, {
+      inventoryFiles: analyzed.discovery.inventoryFiles,
+      directoryTree: analyzed.discovery.directoryTree,
+    });
+
+    const fileView = aggregateGraphView(graph.nodes, graph.edges, graph.cycles, { level: 'file' });
+    expect(fileView.nodes.some((n) => n.path === 'main.py')).toBe(true);
+
+    const dirView = aggregateGraphView(graph.nodes, graph.edges, graph.cycles, {
+      level: 'directory',
+    });
+    expect(dirView.nodes.some((n) => n.path === '.')).toBe(true);
+  });
 });

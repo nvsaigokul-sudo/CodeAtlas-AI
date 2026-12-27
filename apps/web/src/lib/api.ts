@@ -55,6 +55,7 @@ export interface SessionState {
 
 export interface AuthRuntimeConfig {
   googleClientId: string | null;
+  googleConfigured?: boolean;
   emailDeliveryConfigured: boolean;
 }
 

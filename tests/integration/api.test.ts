@@ -157,9 +157,9 @@ describe('CodeAtlas AI — Full API, Auth, Ownership, Pipeline, PDF & Patch Work
     expect(['succeeded', 'partial']).toContain(statusRes.body.status);
     expect(statusRes.body.coverage.filesParsed).toBeGreaterThanOrEqual(8);
 
-    // Report tab (AC-02, AC-06)
+    // Report tab (AC-02, AC-06 — upgraded 9 engineering sections)
     const reportRes = await guestA.agent.get(`/api/v1/analyses/${analysisId}/report`).expect(200);
-    expect(reportRes.body.sections.length).toBe(7);
+    expect(reportRes.body.sections.length).toBe(9);
     expect(reportRes.body.aiStatus).toBe('unavailable');
     expect(reportRes.body.findings.length).toBeGreaterThan(0);
 
@@ -617,5 +617,163 @@ describe('CodeAtlas AI — Full API, Auth, Ownership, Pipeline, PDF & Patch Work
     const freshGuest = await bootstrapGuest();
     const freshGuestCurrent = await freshGuest.agent.get('/api/v1/sessions/current').expect(200);
     expect(freshGuestCurrent.body.kind).toBe('guest');
+  });
+
+  it('serves /ai/health cleanly without exposing secrets and persists hybrid AI Category A + Category B recommendations', async () => {
+    const { FakeProvider } = await import('@codeatlas/ai');
+    const healthRes = await request(app).get('/api/v1/ai/health').expect(200);
+    expect(healthRes.body.provider).toBe('null');
+    expect(healthRes.body.available).toBe(false);
+    expect(JSON.stringify(healthRes.body)).not.toContain('API_KEY');
+
+    const fakeHybrid = new FakeProvider((req) => {
+      const data = req.data as { validEvidenceIds?: Array<{ id: string }> };
+      const firstEv = data.validEvidenceIds?.[0]?.id ?? 'CTX-0001';
+      if (req.task === 'repository_understanding') {
+        return {
+          projectSummary: 'Full-stack Express and React order management demo.',
+          intendedPurpose: 'Demonstrate order listing and creation across React and Express.',
+          intendedUsers: 'Store operators and customers.',
+          mainWorkflows: ['OrdersPage fetches GET /api/orders from Express orderController.'],
+          majorCapabilities: ['Order listing', 'Order creation via Mongoose'],
+          architectureStyle: 'Client-Server REST SPA',
+          architectureOverview: 'React frontend talks to Express REST API backed by Mongoose.',
+          architecturalPatterns: ['Controller-Service-Model layering'],
+          moduleResponsibilities: [
+            {
+              modulePath: 'server/src/index.ts',
+              responsibility: 'Bootstraps Express server and mounts order routes.',
+              evidenceIds: [firstEv],
+            },
+          ],
+          dependencyObservations:
+            'Circular utility import exists between utils/a.ts and utils/b.ts.',
+          evidenceIds: [firstEv],
+        };
+      }
+      if (req.task === 'engineering_assessment') {
+        return {
+          codeQualitySummary: 'Clean TypeScript structure with circular dependency debt in utils.',
+          errorHandlingAndValidation:
+            'Several handlers lack schema validation and structured error handling.',
+          securityAssessment: 'Static review detected unauthenticated mutating routes.',
+          performanceAssessment:
+            'No unbounded loops detected statically; DB calls are single queries.',
+          technicalDebtAssessment: 'Resolve utils circular import and add automated API tests.',
+          strengths: ['Clear separation of routes, controllers, services, and models.'],
+          weaknesses: ['Circular import between utils/a.ts and utils/b.ts.'],
+          prioritizedRoadmap: ['Add request validation middleware', 'Break circular dependency'],
+          aiFindings: [
+            {
+              title: 'Missing pagination on order listing endpoint',
+              explanation: 'fetchAllOrders queries all orders without limit or cursor pagination.',
+              category: 'performance',
+              severity: 'medium',
+              confidence: 'medium',
+              affectedFiles: ['server/src/services/orderService.ts'],
+              lineReference: 'L1-20',
+              evidenceIds: [firstEv],
+              suggestedResolution: 'Add page/limit query parameters and MongoDB .limit().',
+              analysisMethod: 'ai_interpreted',
+            },
+          ],
+          evidenceIds: [firstEv],
+        };
+      }
+      if (req.task === 'engineering_improvements') {
+        return {
+          improvements: [
+            {
+              title: 'Introduce cursor pagination on order queries',
+              problemIdentified: 'fetchAllOrders returns unbounded collection scans.',
+              whyItMatters: 'Large order tables will degrade response time and memory usage.',
+              category: 'performance',
+              severity: 'medium',
+              complexity: 'low',
+              affectedFiles: ['server/src/services/orderService.ts'],
+              evidenceIds: [firstEv],
+              suggestedSolution: 'Accept limit and cursor parameters in orderService.',
+              implementationApproach: 'Add Zod query parsing and Mongoose sort/limit.',
+              verificationApproach: 'Add unit test verifying paginated slices.',
+              expectedTechnicalBenefit: 'Bounded memory and predictable query latency.',
+            },
+          ],
+        };
+      }
+      if (req.task === 'product_features') {
+        return {
+          features: [
+            {
+              featureName: 'Order Status Tracking & Filtering',
+              relevanceToProject:
+                'OrdersPage currently only lists raw orders without lifecycle filtering.',
+              problemSolved: 'Operators cannot filter pending, fulfilled, or cancelled orders.',
+              intendedUsers: 'Operations staff managing customer orders.',
+              expectedBenefit: 'Faster order triage and visibility.',
+              proposedFunctionality:
+                'Add status enum on Order model and status filter bar on OrdersPage.',
+              implementationApproach:
+                'Extend Order schema, add query filter to GET /api/orders, and add filter chips.',
+              backendChanges: 'Support ?status= filter in orderController and orderService.',
+              frontendChanges: 'Add status filter tabs and badges in OrdersPage.tsx.',
+              databaseChanges: 'Add indexed status field to Order schema.',
+              externalIntegrations: 'None required.',
+              complexity: 'low',
+              priority: 'high',
+              relatedExistingModules: [
+                'client/src/pages/OrdersPage.tsx',
+                'server/src/models/Order.ts',
+              ],
+              evidenceIds: [firstEv],
+            },
+          ],
+        };
+      }
+      throw new Error(`Unexpected task: ${req.task}`);
+    });
+
+    setWorkerTestOverrides({
+      aiProvider: fakeHybrid,
+      osvLookup: async () => ({ performed: true, vulnerabilities: [] }),
+    });
+
+    try {
+      const guest = await bootstrapGuest();
+      const created = await guest.agent
+        .post('/api/v1/analyses')
+        .set('X-CSRF-Token', guest.csrfToken)
+        .send({ url: 'https://github.com/acme/express-react', scopePath: 'server' })
+        .expect(202);
+      const analysisId = created.body.id as string;
+      await claimAndRunNextJob();
+
+      const reportRes = await guest.agent.get(`/api/v1/analyses/${analysisId}/report`).expect(200);
+      expect(reportRes.body.aiStatus).toBe('available');
+      expect(reportRes.body.aiProvider).toBe('fake');
+      expect(reportRes.body.sections.length).toBe(9);
+      expect(
+        reportRes.body.findings.some(
+          (f: { analysisMethod: string }) => f.analysisMethod === 'ai_interpreted',
+        ),
+      ).toBe(true);
+
+      const engRecs = await guest.agent
+        .get(`/api/v1/analyses/${analysisId}/recommendations?type=engineering`)
+        .expect(200);
+      expect(engRecs.body.engineeringCount).toBeGreaterThan(0);
+      expect(engRecs.body.productFeatureCount).toBe(1);
+
+      const prodRecs = await guest.agent
+        .get(`/api/v1/analyses/${analysisId}/recommendations?type=product_feature`)
+        .expect(200);
+      expect(prodRecs.body.items.length).toBe(1);
+      expect(prodRecs.body.items[0].title).toBe('Order Status Tracking & Filtering');
+      expect(prodRecs.body.items[0].productDetails.backendChanges).toContain('orderController');
+    } finally {
+      setWorkerTestOverrides({
+        aiProvider: null,
+        osvLookup: async () => ({ performed: true, vulnerabilities: [] }),
+      });
+    }
   });
 });

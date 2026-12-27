@@ -48,12 +48,28 @@ const EnvSchema = z.object({
     .string()
     .default('')
     .transform((v) => v.trim()),
-  AI_PROVIDER: z.enum(['gemini', 'null', 'fake']).default('null'),
+  AI_PROVIDER: z.enum(['gemini', 'ollama', 'null', 'fake']).default('null'),
+  GEMINI_API_KEY: z
+    .string()
+    .default('')
+    .transform((v) => v.trim()),
+  GEMINI_MODEL: z
+    .string()
+    .default('')
+    .transform((v) => v.trim()),
+  OLLAMA_BASE_URL: z
+    .string()
+    .default('http://localhost:11434')
+    .transform((v) => v.trim()),
+  OLLAMA_MODEL: z
+    .string()
+    .default('qwen3.5:4b')
+    .transform((v) => v.trim()),
   AI_API_KEY: z
     .string()
     .default('')
     .transform((v) => v.trim()),
-  AI_MODEL: z.string().default('gemini-3.8-flash'),
+  AI_MODEL: z.string().default('gemini-2.5-flash'),
   AI_MAX_RPM: z.coerce.number().int().min(1).max(120).default(10),
   EMAIL_PROVIDER: z.enum(['resend', 'brevo', 'console']).default('console'),
   EMAIL_API_KEY: z
@@ -112,6 +128,11 @@ export function loadEnv(overrides?: Partial<Record<string, string>>): AppEnv {
   }
   if (parsed.data.NODE_ENV === 'production' && parsed.data.AI_PROVIDER === 'fake') {
     throw new Error('AI_PROVIDER=fake is forbidden in production.');
+  }
+  if (parsed.data.NODE_ENV === 'production' && parsed.data.AI_PROVIDER === 'ollama') {
+    throw new Error(
+      'AI_PROVIDER=ollama is strictly for local development/testing and is forbidden in production. Configure AI_PROVIDER=gemini with GEMINI_API_KEY.',
+    );
   }
   const resolvedAppOrigin =
     parsed.data.APP_ORIGIN || parsed.data.RENDER_EXTERNAL_URL || 'http://localhost:5173';
