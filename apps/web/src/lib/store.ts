@@ -30,7 +30,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set) => ({
     })),
   setSessionReady: (sessionReady) => set({ sessionReady }),
   setGoogleClientId: (googleClientId) => set({ googleClientId }),
-  sidebarOpen: true,
+  sidebarOpen: typeof window !== 'undefined' ? window.innerWidth >= 1280 : true,
   setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
   toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
   commandOpen: false,

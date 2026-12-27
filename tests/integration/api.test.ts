@@ -157,9 +157,10 @@ describe('CodeAtlas AI — Full API, Auth, Ownership, Pipeline, PDF & Patch Work
     expect(['succeeded', 'partial']).toContain(statusRes.body.status);
     expect(statusRes.body.coverage.filesParsed).toBeGreaterThanOrEqual(8);
 
-    // Report tab (AC-02, AC-06 — upgraded 9 engineering sections)
+    // Report tab (AC-02, AC-06 — upgraded 10 engineering sections starting with Executive Summary)
     const reportRes = await guestA.agent.get(`/api/v1/analyses/${analysisId}/report`).expect(200);
-    expect(reportRes.body.sections.length).toBe(9);
+    expect(reportRes.body.sections.length).toBe(10);
+    expect(reportRes.body.sections[0].key).toBe('executive_summary');
     expect(reportRes.body.aiStatus).toBe('unavailable');
     expect(reportRes.body.findings.length).toBeGreaterThan(0);
 
@@ -750,7 +751,8 @@ describe('CodeAtlas AI — Full API, Auth, Ownership, Pipeline, PDF & Patch Work
       const reportRes = await guest.agent.get(`/api/v1/analyses/${analysisId}/report`).expect(200);
       expect(reportRes.body.aiStatus).toBe('available');
       expect(reportRes.body.aiProvider).toBe('fake');
-      expect(reportRes.body.sections.length).toBe(9);
+      expect(reportRes.body.sections.length).toBe(10);
+      expect(reportRes.body.sections[0].key).toBe('executive_summary');
       expect(
         reportRes.body.findings.some(
           (f: { analysisMethod: string }) => f.analysisMethod === 'ai_interpreted',
@@ -769,11 +771,76 @@ describe('CodeAtlas AI — Full API, Auth, Ownership, Pipeline, PDF & Patch Work
       expect(prodRecs.body.items.length).toBe(1);
       expect(prodRecs.body.items[0].title).toBe('Order Status Tracking & Filtering');
       expect(prodRecs.body.items[0].productDetails.backendChanges).toContain('orderController');
+
+      // Export 14-section PDF (including Sections 11 & 12 Engineering + Product Feature Improvements)
+      const hybridPdfRes = await guest.agent
+        .get(`/api/v1/analyses/${analysisId}/report.pdf`)
+        .buffer(true)
+        .expect(200);
+      expect(hybridPdfRes.headers['content-type']).toContain('application/pdf');
+      expect((hybridPdfRes.body as Buffer).subarray(0, 5).toString('utf8')).toBe('%PDF-');
+      expect((hybridPdfRes.body as Buffer).length).toBeGreaterThan(20_000);
     } finally {
       setWorkerTestOverrides({
         aiProvider: null,
         osvLookup: async () => ({ performed: true, vulnerabilities: [] }),
       });
+    }
+  });
+
+  it('surfaces missing Gemini key diagnostics in /ai/health and report.aiErrors, and bypasses stale unavailable cache', async () => {
+    const baseTestEnv = {
+      NODE_ENV: 'test',
+      PORT: '4099',
+      APP_ORIGIN: 'http://localhost:5173',
+      MONGODB_URI: mongod.getUri(),
+      SESSION_SECRET: 'test-session-secret-at-least-32-chars-long',
+      EMAIL_PROVIDER: 'console',
+      ENABLE_TEST_SANDBOX: 'false',
+    };
+
+    try {
+      // 1. Run an initial analysis with AI_PROVIDER=null (produces aiStatus='unavailable' cache)
+      resetEnvCache();
+      loadEnv({ ...baseTestEnv, AI_PROVIDER: 'null' });
+
+      const guest1 = await bootstrapGuest();
+      const first = await guest1.agent
+        .post('/api/v1/analyses')
+        .set('X-CSRF-Token', guest1.csrfToken)
+        .send({ url: 'https://github.com/acme/express-react', scopePath: 'client' })
+        .expect(202);
+      expect(first.body.reused).toBe(false);
+      await claimAndRunNextJob();
+
+      // 2. Switch to AI_PROVIDER=gemini WITHOUT a key: health endpoint & report.aiErrors must surface the exact reason
+      resetEnvCache();
+      loadEnv({ ...baseTestEnv, AI_PROVIDER: 'gemini' });
+
+      const healthRes = await guest1.agent.get('/api/v1/ai/health').expect(200);
+      expect(healthRes.body.configuredProvider).toBe('gemini');
+      expect(healthRes.body.available).toBe(false);
+      expect(healthRes.body.reason).toContain('GEMINI_API_KEY');
+
+      // 3. Re-submitting the exact same repo+commitSha MUST NOT reuse the stale aiStatus='unavailable' cache
+      const guest2 = await bootstrapGuest();
+      const second = await guest2.agent
+        .post('/api/v1/analyses')
+        .set('X-CSRF-Token', guest2.csrfToken)
+        .send({ url: 'https://github.com/acme/express-react', scopePath: 'client' })
+        .expect(202);
+      expect(second.body.reused).toBe(false);
+      await claimAndRunNextJob();
+
+      const reportRes = await guest2.agent
+        .get(`/api/v1/analyses/${second.body.id}/report`)
+        .expect(200);
+      expect(reportRes.body.aiStatus).toBe('unavailable');
+      expect(reportRes.body.aiErrors.length).toBeGreaterThan(0);
+      expect(reportRes.body.aiErrors[0]).toContain('GEMINI_API_KEY');
+    } finally {
+      resetEnvCache();
+      loadEnv({ ...baseTestEnv, AI_PROVIDER: 'null' });
     }
   });
 });

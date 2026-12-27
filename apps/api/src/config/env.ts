@@ -53,6 +53,10 @@ const EnvSchema = z.object({
     .string()
     .default('')
     .transform((v) => v.trim()),
+  GOOGLE_API_KEY: z
+    .string()
+    .default('')
+    .transform((v) => v.trim()),
   GEMINI_MODEL: z
     .string()
     .default('')

@@ -157,8 +157,11 @@ export function createAnalysisRouter(): Router {
       const provider = createAiProvider({
         provider: env.AI_PROVIDER,
         nodeEnv: env.NODE_ENV,
-        geminiApiKey: env.GEMINI_API_KEY || env.AI_API_KEY,
-        geminiModel: env.GEMINI_MODEL || env.AI_MODEL,
+        geminiApiKey: env.GEMINI_API_KEY,
+        googleApiKey: env.GOOGLE_API_KEY,
+        apiKey: env.AI_API_KEY,
+        geminiModel: env.GEMINI_MODEL,
+        model: env.AI_MODEL,
         ollamaBaseUrl: env.OLLAMA_BASE_URL,
         ollamaModel: env.OLLAMA_MODEL,
         maxRpm: env.AI_MAX_RPM,
@@ -171,7 +174,10 @@ export function createAnalysisRouter(): Router {
             available: provider.name !== 'null',
             checkedAt: new Date().toISOString(),
           };
-      res.json(status);
+      res.json({
+        configuredProvider: env.AI_PROVIDER,
+        ...status,
+      });
     } catch (err) {
       next(err);
     }
@@ -298,13 +304,33 @@ export function createAnalysisRouter(): Router {
       const expiresAt = sess.isGuest ? sess.expiresAt : null;
 
       // FR-05: Reuse cached completed analysis for same repo + commitSha + analyzerVersion + scopePath
-      const cached = await AnalysisModel.findOne({
+      // Do NOT reuse an aiStatus='unavailable' cache once an AI provider (Gemini/Ollama) is configured!
+      const cachedCandidates = await AnalysisModel.find({
         repositoryId: repoDoc._id,
         commitSha: meta.commitSha,
         analyzerVersion: ANALYZER_VERSION,
         scopePath,
         status: mongoose.trusted({ $in: ['succeeded', 'partial'] }),
-      }).lean();
+      })
+        .sort({ createdAt: -1 })
+        .limit(5)
+        .lean();
+
+      let cached: (typeof cachedCandidates)[number] | null = null;
+      const aiEnabled = env.AI_PROVIDER !== 'null';
+      for (const cand of cachedCandidates) {
+        if (!aiEnabled) {
+          cached = cand;
+          break;
+        }
+        const candReport = await ReportModel.findOne({ analysisId: cand._id })
+          .select('aiStatus')
+          .lean();
+        if (candReport && candReport.aiStatus === 'available') {
+          cached = cand;
+          break;
+        }
+      }
 
       if (cached) {
         const cloned = await AnalysisModel.create({
@@ -606,10 +632,11 @@ export function createAnalysisRouter(): Router {
   router.get('/analyses/:id/report.pdf', requireSession, pdfRateLimiter, async (req, res, next) => {
     try {
       const analysis = await requireAnalysisOwnership(String(req.params.id), req.sessionData);
-      const [report, repo, findings] = await Promise.all([
+      const [report, repo, findings, recommendations] = await Promise.all([
         ReportModel.findOne({ analysisId: analysis._id }).lean(),
         RepositoryModel.findById(analysis.repositoryId).lean(),
         FindingModel.find({ analysisId: analysis._id }).lean(),
+        RecommendationModel.find({ analysisId: analysis._id }).sort({ priorityRank: 1 }).lean(),
       ]);
 
       if (!report || !repo) {
@@ -619,8 +646,12 @@ export function createAnalysisRouter(): Router {
       const pdfBuffer = await generateReportPdfBuffer({
         repoFullName: repo.fullName,
         repoUrl: repo.url,
+        branch: repo.defaultBranch,
         commitSha: analysis.commitSha,
         analyzedAt: new Date(analysis.createdAt).toISOString(),
+        aiStatus: report.aiStatus,
+        aiProvider: (report as { aiProvider?: string }).aiProvider ?? 'null',
+        aiModel: (report as { aiModel?: string }).aiModel ?? 'none',
         coverage: analysis.coverage as never,
         sections: report.sections as ReportSection[],
         charts: report.charts as ReportCharts,
@@ -628,8 +659,28 @@ export function createAnalysisRouter(): Router {
           ruleId: f.ruleId,
           severity: f.severity,
           status: f.status,
+          analysisMethod: (f as { analysisMethod?: string }).analysisMethod ?? 'deterministic_rule',
           title: f.title,
           affectedFiles: f.affectedFiles,
+          evidenceIds: f.evidenceIds,
+        })),
+        recommendations: recommendations.map((r) => ({
+          improvementType:
+            (r as { improvementType?: 'engineering' | 'product_feature' }).improvementType ??
+            'engineering',
+          priorityRank: r.priorityRank,
+          severity: r.severity,
+          complexity: (r as { complexity?: string }).complexity ?? 'medium',
+          source: (r as { source?: string }).source ?? 'deterministic',
+          title: r.title,
+          explanation: r.explanation,
+          problemIdentified: (r as { problemIdentified?: string }).problemIdentified ?? '',
+          suggestedSolution: (r as { suggestedSolution?: string }).suggestedSolution ?? '',
+          implementationApproach: r.implementationApproach,
+          expectedBenefit: r.expectedBenefit,
+          affectedFiles: r.affectedFiles,
+          productDetails: (r as { productDetails?: Record<string, unknown> | null })
+            .productDetails as never,
         })),
       });
 

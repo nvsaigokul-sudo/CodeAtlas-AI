@@ -147,8 +147,11 @@ export async function generateProposalForRecommendation(recommendationId: mongoo
   const aiProvider = createAiProvider({
     provider: env.AI_PROVIDER,
     nodeEnv: env.NODE_ENV,
-    geminiApiKey: env.GEMINI_API_KEY || env.AI_API_KEY,
-    geminiModel: env.GEMINI_MODEL || env.AI_MODEL,
+    geminiApiKey: env.GEMINI_API_KEY,
+    googleApiKey: env.GOOGLE_API_KEY,
+    apiKey: env.AI_API_KEY,
+    geminiModel: env.GEMINI_MODEL,
+    model: env.AI_MODEL,
     ollamaBaseUrl: env.OLLAMA_BASE_URL,
     ollamaModel: env.OLLAMA_MODEL,
     maxRpm: env.AI_MAX_RPM,

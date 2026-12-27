@@ -13,6 +13,121 @@ export const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
 export const DEFAULT_OLLAMA_BASE_URL = 'http://localhost:11434';
 export const DEFAULT_OLLAMA_MODEL = 'qwen3.5:4b';
 
+const UNSUPPORTED_LEGACY_GEMINI_MODELS = new Set([
+  'gemini-3.8-flash',
+  'gemini-pro',
+  'gemini-1.0-pro',
+  'gemini-1.5-pro-001',
+  'gemini-1.5-flash-001',
+]);
+
+export function resolveGeminiModel(raw?: string): string {
+  const cleaned = (raw ?? '').trim().replace(/^["']|["']$/g, '');
+  if (!cleaned || UNSUPPORTED_LEGACY_GEMINI_MODELS.has(cleaned.toLowerCase())) {
+    return DEFAULT_GEMINI_MODEL;
+  }
+  return cleaned;
+}
+
+function cleanSecretInput(raw?: string): string {
+  return (raw ?? '')
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .trim();
+}
+
+/**
+ * Strips JSON Schema meta-keywords emitted by Zod v4 (such as "$schema", "default",
+ * "additionalProperties") that Gemini structured output rejects with HTTP 400.
+ */
+export function sanitizeJsonSchemaForGemini(node: unknown): unknown {
+  if (Array.isArray(node)) {
+    return node.map(sanitizeJsonSchemaForGemini);
+  }
+  if (node && typeof node === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+      if (k === '$schema' || k === 'default' || k === 'additionalProperties') {
+        continue;
+      }
+      out[k] = sanitizeJsonSchemaForGemini(v);
+    }
+    return out;
+  }
+  return node;
+}
+
+export function classifyGeminiError(
+  err: unknown,
+  model: string,
+): {
+  category: 'auth' | 'quota' | 'model_not_found' | 'timeout' | 'schema' | 'unknown';
+  retryable: boolean;
+  safeMessage: string;
+} {
+  const raw = err instanceof Error ? err.message : String(err);
+  const safeRaw = redactSecrets(raw).slice(0, 260);
+  const lower = raw.toLowerCase();
+
+  if (
+    lower.includes('api_key_invalid') ||
+    lower.includes('api key not valid') ||
+    lower.includes('permission_denied') ||
+    lower.includes('401') ||
+    lower.includes('403') ||
+    lower.includes('unauthenticated')
+  ) {
+    return {
+      category: 'auth',
+      retryable: false,
+      safeMessage:
+        'Gemini API authentication failed (invalid or unauthorized GEMINI_API_KEY). Verify the key in Render environment variables.',
+    };
+  }
+  if (
+    lower.includes('429') ||
+    lower.includes('resource_exhausted') ||
+    lower.includes('quota') ||
+    lower.includes('rate limit')
+  ) {
+    return {
+      category: 'quota',
+      retryable: true,
+      safeMessage: `Gemini API quota or rate limit exceeded for model "${model}". Check Google AI Studio billing/quota limits.`,
+    };
+  }
+  if (
+    lower.includes('404') ||
+    lower.includes('not_found') ||
+    lower.includes('is not found for api version')
+  ) {
+    return {
+      category: 'model_not_found',
+      retryable: false,
+      safeMessage: `Gemini model "${model}" was not found or is unsupported. Set GEMINI_MODEL=${DEFAULT_GEMINI_MODEL}.`,
+    };
+  }
+  if (lower.includes('timed out') || lower.includes('abort')) {
+    return {
+      category: 'timeout',
+      retryable: true,
+      safeMessage: `Gemini API request timed out for model "${model}".`,
+    };
+  }
+  if (lower.includes('invalid_argument') || lower.includes('schema') || lower.includes('json')) {
+    return {
+      category: 'schema',
+      retryable: true,
+      safeMessage: `Gemini structured output error (${model}): ${safeRaw}`,
+    };
+  }
+  return {
+    category: 'unknown',
+    retryable: true,
+    safeMessage: `Gemini API error (${model}): ${safeRaw}`,
+  };
+}
+
 function buildWrappedPrompt(data: unknown, maxChars: number): string {
   const serializedData = redactSecrets(JSON.stringify(data)).slice(0, maxChars);
   return [
@@ -54,14 +169,11 @@ function summarizeJsonSchemaCompact(schema: Record<string, unknown>): string {
 
 function extractJsonText(rawText: string): string {
   let cleaned = rawText.trim();
-  // Remove optional thinking blocks if a reasoning model emits them
   cleaned = cleaned.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
-  // Strip markdown code fences if present
   const fenceMatch = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i);
   if (fenceMatch) {
     cleaned = fenceMatch[1]!.trim();
   }
-  // Extract first balanced top-level JSON object if trailing/leading prose leaked
   const firstBrace = cleaned.indexOf('{');
   const lastBrace = cleaned.lastIndexOf('}');
   if (firstBrace !== -1 && lastBrace > firstBrace) {
@@ -100,14 +212,14 @@ function combineSignalWithTimeout(
 export class NullProvider implements AiProvider {
   readonly name = 'null';
   readonly modelName = 'none';
-  private readonly reason: string;
+  readonly unavailableReason: string;
 
   constructor(reason = 'AI analysis is disabled (AI_PROVIDER=null).') {
-    this.reason = reason;
+    this.unavailableReason = reason;
   }
 
   async generateStructured<T>(_input: AiStructuredRequest<T>): Promise<AiStructuredResponse<T>> {
-    throw new AiUnavailableError(this.reason);
+    throw new AiUnavailableError(this.unavailableReason);
   }
 
   async checkHealth(): Promise<AiHealthStatus> {
@@ -116,7 +228,7 @@ export class NullProvider implements AiProvider {
       model: this.modelName,
       available: false,
       checkedAt: new Date().toISOString(),
-      reason: this.reason,
+      reason: this.unavailableReason,
     };
   }
 }
@@ -336,23 +448,56 @@ export class GeminiProvider implements AiProvider {
   private lastRequestAt = 0;
 
   constructor(options: GeminiProviderOptions) {
-    if (!options.apiKey) {
+    const cleanedKey = cleanSecretInput(options.apiKey);
+    if (!cleanedKey) {
       throw new AiUnavailableError('GEMINI_API_KEY is required when AI_PROVIDER=gemini.');
     }
-    this.client = new GoogleGenAI({ apiKey: options.apiKey });
-    this.modelName = options.model || DEFAULT_GEMINI_MODEL;
+    this.client = new GoogleGenAI({ apiKey: cleanedKey });
+    this.modelName = resolveGeminiModel(options.model);
     const rpm = Math.max(1, options.maxRpm ?? 10);
     this.minIntervalMs = Math.ceil(60_000 / rpm);
     this.defaultTimeoutMs = options.timeoutMs ?? 60_000;
   }
 
-  async checkHealth(): Promise<AiHealthStatus> {
-    return {
-      provider: this.name,
-      model: this.modelName,
-      available: true,
-      checkedAt: new Date().toISOString(),
-    };
+  /**
+   * Performs a live zero-generation-token model metadata verification against the Gemini API
+   * so /api/v1/ai/health accurately confirms credentials, model availability, and reachability.
+   */
+  async checkHealth(signal?: AbortSignal): Promise<AiHealthStatus> {
+    const checkedAt = new Date().toISOString();
+    const { signal: reqSignal, cleanup } = combineSignalWithTimeout(
+      signal ?? new AbortController().signal,
+      8_000,
+    );
+    try {
+      await Promise.race([
+        this.client.models.get({ model: this.modelName }),
+        new Promise<never>((_, reject) => {
+          reqSignal.addEventListener(
+            'abort',
+            () => reject(reqSignal.reason ?? new Error('Health check timed out')),
+            { once: true },
+          );
+        }),
+      ]);
+      return {
+        provider: this.name,
+        model: this.modelName,
+        available: true,
+        checkedAt,
+      };
+    } catch (err) {
+      const classified = classifyGeminiError(err, this.modelName);
+      return {
+        provider: this.name,
+        model: this.modelName,
+        available: false,
+        checkedAt,
+        reason: classified.safeMessage,
+      };
+    } finally {
+      cleanup();
+    }
   }
 
   private async throttle(signal: AbortSignal): Promise<void> {
@@ -375,11 +520,18 @@ export class GeminiProvider implements AiProvider {
   }
 
   async generateStructured<T>(input: AiStructuredRequest<T>): Promise<AiStructuredResponse<T>> {
-    const wrappedPrompt = buildWrappedPrompt(input.data, 80_000);
-    const jsonSchema = z.toJSONSchema(input.schema);
-    let lastError: unknown;
+    const wrappedPrompt = buildWrappedPrompt(input.data, 60_000);
+    const rawJsonSchema = z.toJSONSchema(input.schema) as Record<string, unknown>;
+    const sanitizedSchema = sanitizeJsonSchemaForGemini(rawJsonSchema) as Record<string, unknown>;
+    const compactSchemaHint = summarizeJsonSchemaCompact(rawJsonSchema);
+    const isGemini25 = this.modelName.startsWith('gemini-2.5');
+    let lastClassified: ReturnType<typeof classifyGeminiError> = {
+      category: 'unknown',
+      retryable: true,
+      safeMessage: 'Gemini request failed.',
+    };
+    let useStrictSchemaParam = true;
 
-    // Up to 2 attempts (initial + 1 repair / transient backoff retry)
     for (let attempt = 0; attempt < 2; attempt++) {
       await this.throttle(input.signal);
 
@@ -389,10 +541,11 @@ export class GeminiProvider implements AiProvider {
       );
 
       try {
+        const schemaGuide = `REQUIRED JSON KEYS & TYPES: ${compactSchemaHint}\nReturn ONLY valid JSON matching all required keys.`;
         const promptText =
           attempt === 0
-            ? wrappedPrompt
-            : `${wrappedPrompt}\n\nPREVIOUS OUTPUT FAILED SCHEMA VALIDATION. Return valid JSON matching the exact schema.`;
+            ? `${schemaGuide}\n\n${wrappedPrompt}`
+            : `${schemaGuide}\n\n${wrappedPrompt}\n\nPREVIOUS OUTPUT FAILED VALIDATION (${lastClassified.safeMessage.slice(0, 220)}). Return ONLY valid JSON matching every required key.`;
 
         const response = await Promise.race([
           this.client.models.generateContent({
@@ -400,9 +553,11 @@ export class GeminiProvider implements AiProvider {
             contents: promptText,
             config: {
               systemInstruction: input.system,
-              maxOutputTokens: input.maxOutputTokens,
+              temperature: 0.2,
+              maxOutputTokens: Math.max(2400, input.maxOutputTokens),
               responseMimeType: 'application/json',
-              responseJsonSchema: jsonSchema as Record<string, unknown>,
+              ...(useStrictSchemaParam ? { responseJsonSchema: sanitizedSchema } : {}),
+              ...(isGemini25 ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
             },
           }),
           new Promise<never>((_, reject) => {
@@ -433,27 +588,32 @@ export class GeminiProvider implements AiProvider {
           provider: this.name,
         };
       } catch (err: unknown) {
-        lastError = err;
-        const msg = err instanceof Error ? err.message : String(err);
-        if (msg.includes('429') || msg.toLowerCase().includes('quota') || msg.includes('503')) {
-          await new Promise((r) => setTimeout(r, 2000 * (attempt + 1)));
+        lastClassified = classifyGeminiError(err, this.modelName);
+        if (!lastClassified.retryable || input.signal.aborted) {
+          break;
+        }
+        if (lastClassified.category === 'schema') {
+          // On retry, rely on responseMimeType: 'application/json' + explicit schema hint + Zod
+          useStrictSchemaParam = false;
+        }
+        if (lastClassified.category === 'quota') {
+          await new Promise((r) => setTimeout(r, 2500 * (attempt + 1)));
         }
       } finally {
         cleanup();
       }
     }
 
-    throw new AiUnavailableError(
-      `GeminiProvider (${this.modelName}) failed after retry: ${lastError instanceof Error ? lastError.message : String(lastError)}`,
-    );
+    throw new AiUnavailableError(lastClassified.safeMessage);
   }
 }
 
 export interface CreateAiProviderConfig {
   provider: string;
   nodeEnv?: string;
-  // Gemini config (supports both GEMINI_* and legacy AI_* names)
+  // Gemini config (supports GEMINI_API_KEY, GOOGLE_API_KEY, and legacy AI_API_KEY)
   geminiApiKey?: string;
+  googleApiKey?: string;
   geminiModel?: string;
   apiKey?: string;
   model?: string;
@@ -480,11 +640,11 @@ export function createAiProvider(config: CreateAiProviderConfig): AiProvider {
   }
 
   if (p === 'gemini') {
-    const key = (config.geminiApiKey || config.apiKey || '').trim();
-    const model = (config.geminiModel || config.model || DEFAULT_GEMINI_MODEL).trim();
+    const key = cleanSecretInput(config.geminiApiKey || config.googleApiKey || config.apiKey);
+    const model = resolveGeminiModel(config.geminiModel || config.model);
     if (!key) {
       return new NullProvider(
-        'AI_PROVIDER=gemini is configured, but GEMINI_API_KEY is missing. Set GEMINI_API_KEY in environment variables.',
+        'AI_PROVIDER=gemini is configured, but GEMINI_API_KEY is missing. Set GEMINI_API_KEY (or GOOGLE_API_KEY) in Render environment variables.',
       );
     }
     return new GeminiProvider({

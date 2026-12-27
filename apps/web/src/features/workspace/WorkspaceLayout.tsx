@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate, useParams } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Dialog from '@radix-ui/react-dialog';
 import { motion } from 'motion/react';
@@ -55,8 +55,15 @@ export interface AnalysisSummary {
     isPartialScope?: boolean;
     scopePath?: string;
   };
+  detectedTech?: {
+    languages?: Record<string, number>;
+    frameworks?: string[];
+    packageManagers?: string[];
+    testFrameworks?: string[];
+  };
   limitations?: string[];
   error?: { code: string; message: string } | null;
+  createdAt?: string;
 }
 
 const STAGE_LABELS: Record<string, string> = {
@@ -73,6 +80,7 @@ const STAGE_LABELS: Record<string, string> = {
 
 export function WorkspaceLayout() {
   const { analysisId } = useParams<{ analysisId: string }>();
+  const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const toggleSidebar = useWorkspaceStore((s) => s.toggleSidebar);
@@ -195,6 +203,13 @@ export function WorkspaceLayout() {
   const stages = liveStages ?? analysis?.stages ?? [];
   const isRunning = analysis?.status === 'queued' || analysis?.status === 'running';
   const stageDone = (name: string) => stages.find((s) => s.stage === name)?.status === 'done';
+  const isReportViewportLocked =
+    location.pathname.endsWith('/report') &&
+    Boolean(analysis) &&
+    !isRunning &&
+    !isLoading &&
+    !error &&
+    analysis?.status !== 'failed';
 
   const tabs = [
     {
@@ -228,10 +243,18 @@ export function WorkspaceLayout() {
   ];
 
   return (
-    <div className="flex min-h-screen bg-[#FAF9F6] text-[#14171A]">
+    <div
+      className={`flex min-h-screen bg-[#FAF9F6] text-[#14171A] ${
+        isReportViewportLocked ? 'lg:h-screen lg:overflow-hidden' : ''
+      }`}
+    >
       <HistorySidebar />
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div
+        className={`flex min-w-0 flex-1 flex-col ${
+          isReportViewportLocked ? 'lg:min-h-0 lg:overflow-hidden' : ''
+        }`}
+      >
         {/* Persistent Top Bar */}
         <header className="sticky top-0 z-30 border-b border-[#E5E3DC] bg-white">
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
@@ -359,7 +382,13 @@ export function WorkspaceLayout() {
         </header>
 
         {/* Main Workspace Body */}
-        <main className="min-w-0 flex-1 p-4 sm:p-6">
+        <main
+          className={`min-w-0 flex-1 ${
+            isReportViewportLocked
+              ? 'p-4 sm:p-5 lg:flex lg:min-h-0 lg:flex-col lg:overflow-hidden lg:p-0'
+              : 'p-4 sm:p-6'
+          }`}
+        >
           {isLoading && (
             <div className="flex items-center gap-2 text-sm text-[#525B65]">
               <Loader2 className="h-4 w-4 animate-spin text-[#0F766E]" />
@@ -448,6 +477,11 @@ export function WorkspaceLayout() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ duration: 0.15 }}
+              className={
+                isReportViewportLocked
+                  ? 'lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-hidden'
+                  : ''
+              }
             >
               <Outlet context={{ analysis }} />
             </motion.div>

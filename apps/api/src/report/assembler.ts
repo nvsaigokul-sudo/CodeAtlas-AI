@@ -17,6 +17,7 @@ export interface ReportBlock {
 
 export interface ReportSection {
   key:
+    | 'executive_summary'
     | 'repository_overview'
     | 'project_understanding'
     | 'architecture'
@@ -175,7 +176,40 @@ export function assembleReport(input: {
   const nonContainsEdges = graph.edges.filter((e) => e.edgeKind !== 'contains');
 
   // =========================================================================
-  // SECTION 1: REPOSITORY OVERVIEW
+  // SECTION 1: EXECUTIVE SUMMARY
+  // =========================================================================
+  const totalFindingsCount = findings.length + aiFindings.length;
+  const execBlocks: ReportBlock[] = [
+    {
+      label: 'detected',
+      heading: 'Analysis Snapshot',
+      text: `${repository.fullName} (branch ${repository.defaultBranch}, commit ${commitSha.slice(0, 12)}) was analyzed across ${coverage.totalFilesDiscovered} discovered files (${coverage.filesParsed} parsed via AST, ${coverage.filesSkipped} skipped, ${coverage.filesFailed} failed). Primary language: ${mainLanguage}${detection.frameworks.length ? `; detected stack: ${detection.frameworks.slice(0, 6).join(', ')}` : ''}. Indexed ${allSymbols.length} symbols, ${nonContainsEdges.length} structural dependency edges, ${graph.flows.length} statically inferred execution flows, and ${totalFindingsCount} findings (${sevCounts.critical} critical, ${sevCounts.high} high, ${sevCounts.medium} medium, ${sevCounts.low} low).`,
+    },
+  ];
+  if (understanding) {
+    execBlocks.push({
+      label: 'ai_interpretation',
+      heading: 'AI Executive Synthesis',
+      text: `${understanding.projectSummary} Architecture style: ${understanding.architectureStyle}.${assessment?.prioritizedRoadmap[0] ? ` Top recommended priority: ${assessment.prioritizedRoadmap[0]}` : ''}`,
+      evidenceIds: understanding.evidenceIds.slice(0, 4),
+    });
+  } else {
+    execBlocks.push({
+      label: 'unknown',
+      heading: 'AI Analysis Status',
+      text: hybridAi?.errors.length
+        ? `Hybrid AI provider (${hybridAi.provider}/${hybridAi.model}) was unavailable: ${hybridAi.errors[0]}. All deterministic metrics, graphs, execution flows, and rule findings in this report remain verified and complete.`
+        : 'AI analysis was not active for this run. Deterministic static analysis, graphs, execution flows, and rule findings remain complete.',
+    });
+  }
+  execBlocks.push({
+    label: 'detected',
+    heading: 'Scope & Verification Boundaries',
+    text: `${MANDATORY_STATIC_DISCLAIMER} Results reflect pinned commit ${commitSha.slice(0, 12)} only${coverage.isPartialScope ? ` (scoped to "${coverage.scopePath}")` : ''}.`,
+  });
+
+  // =========================================================================
+  // SECTION 2: REPOSITORY OVERVIEW
   // =========================================================================
   const overviewBlocks: ReportBlock[] = [
     {
@@ -634,64 +668,71 @@ export function assembleReport(input: {
 
   const sections: ReportSection[] = [
     {
+      key: 'executive_summary',
+      title: '1. Executive Summary',
+      source: understanding || assessment ? 'hybrid' : 'deterministic',
+      blocks: execBlocks,
+      evidenceIds: execBlocks.flatMap((b) => b.evidenceIds ?? []),
+    },
+    {
       key: 'repository_overview',
-      title: '1. Repository Overview',
+      title: '2. Repository Overview',
       source: 'deterministic',
       blocks: overviewBlocks,
       evidenceIds: [],
     },
     {
       key: 'project_understanding',
-      title: '2. Project Understanding',
+      title: '3. Project Understanding',
       source: understanding ? 'hybrid' : 'deterministic',
       blocks: understandingBlocks,
       evidenceIds: understandingBlocks.flatMap((b) => b.evidenceIds ?? []),
     },
     {
       key: 'architecture',
-      title: '3. Architecture Analysis',
+      title: '4. Architecture Analysis',
       source: understanding ? 'hybrid' : 'deterministic',
       blocks: archBlocks,
       evidenceIds: archBlocks.flatMap((b) => b.evidenceIds ?? []),
     },
     {
       key: 'dependency_analysis',
-      title: '4. Dependency Analysis',
+      title: '5. Dependency Analysis',
       source: understanding ? 'hybrid' : 'deterministic',
       blocks: depBlocks,
       evidenceIds: depBlocks.flatMap((b) => b.evidenceIds ?? []),
     },
     {
       key: 'code_quality',
-      title: '5. Code Quality',
+      title: '6. Code Quality',
       source: assessment ? 'hybrid' : 'deterministic',
       blocks: qualityBlocks,
       evidenceIds: qualityBlocks.flatMap((b) => b.evidenceIds ?? []),
     },
     {
       key: 'security',
-      title: '6. Security Assessment',
+      title: '7. Security Assessment',
       source: assessment ? 'hybrid' : 'deterministic',
       blocks: secBlocks,
       evidenceIds: secBlocks.flatMap((b) => b.evidenceIds ?? []),
     },
     {
       key: 'performance',
-      title: '7. Performance Assessment',
+      title: '8. Performance Assessment',
       source: assessment ? 'ai_over_verified_facts' : 'deterministic',
       blocks: perfBlocks,
       evidenceIds: perfBlocks.flatMap((b) => b.evidenceIds ?? []),
     },
     {
       key: 'technical_debt',
-      title: '8. Technical Debt',
+      title: '9. Technical Debt',
       source: assessment ? 'hybrid' : 'deterministic',
       blocks: debtBlocks,
       evidenceIds: debtBlocks.flatMap((b) => b.evidenceIds ?? []),
     },
     {
       key: 'ai_engineering_assessment',
-      title: '9. AI Engineering Assessment',
+      title: '10. AI Engineering Assessment',
       source: assessment ? 'ai_over_verified_facts' : 'deterministic',
       blocks: aiAssessBlocks,
       evidenceIds: aiAssessBlocks.flatMap((b) => b.evidenceIds ?? []),

@@ -10,10 +10,12 @@ import { runRuleEngine } from '@codeatlas/rules';
 import {
   buildHybridAiContext,
   createAiProvider,
+  NullProvider,
   runHybridAiAnalysis,
   type AiProvider,
   type HybridAiAnalysisResult,
 } from '@codeatlas/ai';
+import { logger } from '../config/logger.js';
 import {
   AnalysisModel,
   EvidenceModel,
@@ -381,8 +383,11 @@ export async function executeAnalysisJob(analysisId: mongoose.Types.ObjectId): P
       createAiProvider({
         provider: env.AI_PROVIDER,
         nodeEnv: env.NODE_ENV,
-        geminiApiKey: env.GEMINI_API_KEY || env.AI_API_KEY,
-        geminiModel: env.GEMINI_MODEL || env.AI_MODEL,
+        geminiApiKey: env.GEMINI_API_KEY,
+        googleApiKey: env.GOOGLE_API_KEY,
+        apiKey: env.AI_API_KEY,
+        geminiModel: env.GEMINI_MODEL,
+        model: env.AI_MODEL,
         ollamaBaseUrl: env.OLLAMA_BASE_URL,
         ollamaModel: env.OLLAMA_MODEL,
         maxRpm: env.AI_MAX_RPM,
@@ -410,6 +415,19 @@ export async function executeAnalysisJob(analysisId: mongoose.Types.ObjectId): P
       });
       aiStatus = hybridAi.status;
       droppedAiClaims = hybridAi.droppedItems;
+
+      if (hybridAi.errors.length > 0) {
+        logger.warn(
+          {
+            analysisId: analysisId.toString(),
+            provider: hybridAi.provider,
+            model: hybridAi.model,
+            stagesCompleted: hybridAi.stagesCompleted,
+            errors: hybridAi.errors,
+          },
+          'Hybrid AI analysis encountered stage error(s)',
+        );
+      }
 
       // Persist validated AI-interpreted findings alongside deterministic findings
       if (hybridAi.aiFindings.length > 0) {
@@ -445,16 +463,41 @@ export async function executeAnalysisJob(analysisId: mongoose.Types.ObjectId): P
         total: hybridAi.totalStages,
         message:
           aiStatus === 'unavailable'
-            ? `AI provider (${hybridAi.provider}/${hybridAi.model}) unavailable — continuing with deterministic results`
+            ? `AI provider (${hybridAi.provider}/${hybridAi.model}) failed: ${hybridAi.errors[0] ?? 'unavailable'} — continuing with deterministic results`
             : `Hybrid AI (${hybridAi.provider}/${hybridAi.model}) completed ${hybridAi.stagesCompleted}/${hybridAi.totalStages} stages (${droppedAiClaims} unverified item(s) dropped)`,
       });
     } else {
+      const reason =
+        aiProvider instanceof NullProvider
+          ? aiProvider.unavailableReason
+          : 'AI provider is disabled (AI_PROVIDER=null).';
       aiStatus = 'unavailable';
+      if (env.AI_PROVIDER !== 'null') {
+        logger.warn(
+          { analysisId: analysisId.toString(), configuredProvider: env.AI_PROVIDER, reason },
+          'Configured AI provider could not be initialized',
+        );
+      }
+      hybridAi = {
+        provider: env.AI_PROVIDER,
+        model: 'none',
+        status: 'unavailable',
+        understanding: null,
+        assessment: null,
+        aiFindings: [],
+        codeImprovements: [],
+        productFeatures: [],
+        droppedItems: 0,
+        stagesCompleted: 0,
+        totalStages: 4,
+        usage: { inputTokens: 0, outputTokens: 0 },
+        errors: env.AI_PROVIDER !== 'null' ? [reason] : [],
+      };
       await updateAnalysisStage(analysisId, 'ai', {
         status: 'skipped',
         done: 0,
         total: 0,
-        message: 'AI provider disabled — continuing with deterministic static analysis',
+        message: reason,
       });
     }
 

@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { z } from 'zod';
 import {
   validateClaims,
   validateProposedDiffPaths,
@@ -6,6 +7,9 @@ import {
   createAiProvider,
   OllamaProvider,
   GeminiProvider,
+  resolveGeminiModel,
+  sanitizeJsonSchemaForGemini,
+  classifyGeminiError,
 } from './index.js';
 
 describe('packages/ai — strict claim validator (Test #12)', () => {
@@ -130,12 +134,95 @@ describe('packages/ai — strict claim validator (Test #12)', () => {
     expect(gemini.name).toBe('gemini');
     expect(gemini.modelName).toBe('gemini-2.5-flash');
 
-    // Missing Gemini API key falls back to explicit NullProvider rather than crashing or faking
+    // Missing Gemini API key falls back to explicit NullProvider with diagnostic reason
     const missingKey = createAiProvider({
       provider: 'gemini',
       nodeEnv: 'production',
       geminiApiKey: '',
     });
+    expect(missingKey).toBeInstanceOf(NullProvider);
     expect(missingKey.name).toBe('null');
+    expect((missingKey as NullProvider).unavailableReason).toContain('GEMINI_API_KEY');
+
+    // Supports GOOGLE_API_KEY fallback and strips accidental quotes/whitespace
+    const viaGoogleKey = createAiProvider({
+      provider: 'gemini',
+      nodeEnv: 'production',
+      googleApiKey: '  "test-google-key-not-real"  ',
+      model: 'gemini-3.8-flash',
+    });
+    expect(viaGoogleKey).toBeInstanceOf(GeminiProvider);
+    expect(viaGoogleKey.modelName).toBe('gemini-2.5-flash');
+  });
+
+  it('resolves legacy/unsupported Gemini models to gemini-2.5-flash and preserves valid ones', () => {
+    expect(resolveGeminiModel(undefined)).toBe('gemini-2.5-flash');
+    expect(resolveGeminiModel('')).toBe('gemini-2.5-flash');
+    expect(resolveGeminiModel('gemini-3.8-flash')).toBe('gemini-2.5-flash');
+    expect(resolveGeminiModel('gemini-pro')).toBe('gemini-2.5-flash');
+    expect(resolveGeminiModel('gemini-1.5-flash-001')).toBe('gemini-2.5-flash');
+    expect(resolveGeminiModel('"gemini-2.5-pro"')).toBe('gemini-2.5-pro');
+  });
+
+  it('strips Zod v4 unsupported JSON schema meta-keywords for Gemini structured output', () => {
+    const schema = z.object({
+      summary: z.string(),
+      items: z
+        .array(
+          z.object({
+            name: z.string(),
+            score: z.number().default(1),
+          }),
+        )
+        .default([]),
+    });
+    const raw = z.toJSONSchema(schema);
+    const cleaned = sanitizeJsonSchemaForGemini(raw) as Record<string, unknown>;
+    const serialized = JSON.stringify(cleaned);
+    expect(serialized).not.toContain('"$schema"');
+    expect(serialized).not.toContain('"additionalProperties"');
+    expect(serialized).not.toContain('"default"');
+    expect(cleaned.type).toBe('object');
+  });
+
+  it('classifies Gemini auth, quota, model-not-found, timeout, and schema errors without leaking secrets', () => {
+    const syntheticKey = ['AIza', 'SyFakeSecretKey123456789012345678'].join('');
+    const auth = classifyGeminiError(
+      new Error(`400 API_KEY_INVALID: API key not valid for ${syntheticKey}`),
+      'gemini-2.5-flash',
+    );
+    expect(auth.category).toBe('auth');
+    expect(auth.retryable).toBe(false);
+    expect(auth.safeMessage).not.toContain('AIzaSy');
+
+    const quota = classifyGeminiError(
+      new Error('429 RESOURCE_EXHAUSTED: Quota exceeded for requests per minute'),
+      'gemini-2.5-flash',
+    );
+    expect(quota.category).toBe('quota');
+    expect(quota.retryable).toBe(true);
+    expect(quota.safeMessage).toContain('quota');
+
+    const notFound = classifyGeminiError(
+      new Error('404 NOT_FOUND: models/gemini-3.8-flash is not found for API version v1beta'),
+      'gemini-3.8-flash',
+    );
+    expect(notFound.category).toBe('model_not_found');
+    expect(notFound.retryable).toBe(false);
+    expect(notFound.safeMessage).toContain('gemini-2.5-flash');
+
+    const timeout = classifyGeminiError(
+      new Error('Request timed out after 45s'),
+      'gemini-2.5-flash',
+    );
+    expect(timeout.category).toBe('timeout');
+    expect(timeout.retryable).toBe(true);
+
+    const schemaErr = classifyGeminiError(
+      new Error('400 INVALID_ARGUMENT: Unknown name "$schema" in responseJsonSchema'),
+      'gemini-2.5-flash',
+    );
+    expect(schemaErr.category).toBe('schema');
+    expect(schemaErr.retryable).toBe(true);
   });
 });

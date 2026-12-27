@@ -42,11 +42,45 @@ function buildBarChartSvg(
   </svg>`;
 }
 
+export interface PdfRecommendationInput {
+  improvementType: 'engineering' | 'product_feature';
+  priorityRank: number;
+  severity: string;
+  complexity?: string;
+  source?: string;
+  title: string;
+  explanation: string;
+  problemIdentified?: string;
+  suggestedSolution?: string;
+  implementationApproach?: string;
+  expectedBenefit?: string;
+  affectedFiles: string[];
+  productDetails?: {
+    featureName?: string;
+    problemSolved?: string;
+    intendedUsers?: string;
+    expectedBenefit?: string;
+    proposedFunctionality?: string;
+    implementationApproach?: string;
+    backendChanges?: string;
+    frontendChanges?: string;
+    databaseChanges?: string;
+    externalIntegrations?: string;
+    complexity?: string;
+    priority?: string;
+    relatedExistingModules?: string[];
+  } | null;
+}
+
 export interface PdfReportInput {
   repoFullName: string;
   repoUrl: string;
+  branch?: string;
   commitSha: string;
   analyzedAt: string;
+  aiStatus?: string;
+  aiProvider?: string;
+  aiModel?: string;
   coverage: Coverage;
   sections: ReportSection[];
   charts: ReportCharts;
@@ -54,9 +88,12 @@ export interface PdfReportInput {
     ruleId: string;
     severity: string;
     status: string;
+    analysisMethod?: string;
     title: string;
     affectedFiles: string[];
+    evidenceIds?: string[];
   }>;
+  recommendations?: PdfRecommendationInput[];
 }
 
 /**
@@ -109,18 +146,43 @@ export async function generateReportPdfBuffer(input: PdfReportInput): Promise<Bu
           input.charts.languageDistribution.slice(0, 6).map((l, idx) => ({
             label: l.language,
             value: l.files,
-            color: idx % 2 === 0 ? '#4F8CFF' : '#0D9488',
+            color: idx % 2 === 0 ? '#0F766E' : '#334155',
           })),
         )
       : null;
 
+  const categorySvg =
+    input.charts.findingsByCategory.length > 0
+      ? buildBarChartSvg(
+          'Findings by Category',
+          input.charts.findingsByCategory.slice(0, 6).map((c) => ({
+            label: c.category,
+            value: c.count,
+            color: '#334155',
+          })),
+        )
+      : null;
+
+  const aiLabel =
+    input.aiStatus && input.aiProvider && input.aiProvider !== 'null'
+      ? `${input.aiStatus.toUpperCase()} (${input.aiProvider} / ${input.aiModel ?? 'default'})`
+      : (input.aiStatus ?? 'unavailable').toUpperCase();
+
   const content: Array<Record<string, unknown>> = [
     // Cover Page
     { text: 'CODEATLAS AI', style: 'brand', margin: [0, 80, 0, 8] },
-    { text: 'Static Engineering Analysis Report', style: 'coverTitle', margin: [0, 0, 0, 18] },
+    {
+      text: 'Repository Engineering Intelligence Report',
+      style: 'coverTitle',
+      margin: [0, 0, 0, 18],
+    },
     { text: redactSecrets(input.repoFullName), style: 'coverRepo', margin: [0, 0, 0, 8] },
     { text: `Repository URL: ${input.repoUrl}`, style: 'meta' },
-    { text: `Pinned Commit SHA: ${input.commitSha}`, style: 'meta' },
+    {
+      text: `Branch: ${input.branch ?? 'main'} · Pinned Commit SHA: ${input.commitSha}`,
+      style: 'meta',
+    },
+    { text: `AI Engine Status: ${aiLabel}`, style: 'meta' },
     { text: `Generated At: ${input.analyzedAt}`, style: 'meta', margin: [0, 0, 0, 24] },
     {
       text: 'Static analysis only. This is not a complete security audit. Tests were not executed.',
@@ -129,7 +191,7 @@ export async function generateReportPdfBuffer(input: PdfReportInput): Promise<Bu
     },
     { text: '', pageBreak: 'after' },
 
-    // Table of Contents with page numbers
+    // Table of Contents with page numbers (All 14 Sections + Appendix)
     {
       toc: {
         title: { text: 'Table of Contents', style: 'h1', margin: [0, 0, 0, 12] },
@@ -139,7 +201,7 @@ export async function generateReportPdfBuffer(input: PdfReportInput): Promise<Bu
     { text: '', pageBreak: 'after' },
   ];
 
-  // 9 Engineering Report Sections
+  // Sections 1–10: Executive Summary through AI Engineering Assessment
   for (const section of input.sections) {
     content.push({
       text: redactSecrets(section.title),
@@ -192,25 +254,126 @@ export async function generateReportPdfBuffer(input: PdfReportInput): Promise<Bu
     }
   }
 
-  // Vector Charts
+  // Section 11: Engineering Improvements (Category A)
+  const engineeringRecs = (input.recommendations ?? []).filter(
+    (r) => r.improvementType !== 'product_feature',
+  );
   content.push({
-    text: 'Charts & Visual Summary',
+    text: '11. Engineering Improvements',
     style: 'h1',
     tocItem: true,
     pageBreak: 'before',
-    margin: [0, 0, 0, 10],
+    margin: [0, 0, 0, 6],
   });
-  content.push({ svg: severitySvg, margin: [0, 0, 0, 14] });
-  if (langSvg) {
-    content.push({ svg: langSvg, margin: [0, 0, 0, 14] });
+  content.push({
+    text: 'Evidence-backed code, security, reliability, and architecture recommendations ranked by priority.',
+    style: 'smallMuted',
+    margin: [0, 0, 0, 8],
+  });
+
+  if (engineeringRecs.length > 0) {
+    const engTable: unknown[][] = [
+      [
+        { text: 'Priority', style: 'th' },
+        { text: 'Severity / Effort', style: 'th' },
+        { text: 'Recommendation & Implementation Guidance', style: 'th' },
+        { text: 'Affected Files', style: 'th' },
+      ],
+      ...engineeringRecs.slice(0, 30).map((r) => [
+        { text: `P${r.priorityRank}`, style: 'td', bold: true },
+        {
+          text: `${r.severity.toUpperCase()}\n(${r.complexity ?? 'medium'})`,
+          style: 'td',
+          color: severityColors[r.severity] ?? '#0F172A',
+        },
+        {
+          text: redactSecrets(
+            `${r.title}\nProblem: ${r.problemIdentified || r.explanation}\nApproach: ${r.implementationApproach || r.suggestedSolution || 'See findings evidence.'}`,
+          ).slice(0, 360),
+          style: 'td',
+        },
+        {
+          text: redactSecrets(r.affectedFiles.slice(0, 3).join(', ') || '—').slice(0, 120),
+          style: 'td',
+        },
+      ]),
+    ];
+    content.push({
+      table: {
+        headerRows: 1,
+        widths: [38, 66, '*', 95],
+        body: engTable,
+      },
+      layout: 'lightHorizontalLines',
+      margin: [0, 2, 0, 10],
+    });
+  } else {
+    content.push({
+      text: 'No engineering improvements were queued for this analysis.',
+      style: 'body',
+    });
   }
 
-  // Findings Table with repeating header rows
+  // Section 12: Product Feature Improvements (Category B)
+  const productRecs = (input.recommendations ?? []).filter(
+    (r) => r.improvementType === 'product_feature',
+  );
   content.push({
-    text: 'Findings Register',
+    text: '12. Product Feature Improvements',
     style: 'h1',
     tocItem: true,
-    margin: [0, 10, 0, 8],
+    margin: [0, 14, 0, 6],
+  });
+  content.push({
+    text: 'Proposed new repository-specific product features grounded in existing architecture and modules (distinct from existing features).',
+    style: 'smallMuted',
+    margin: [0, 0, 0, 8],
+  });
+
+  if (productRecs.length > 0) {
+    for (const r of productRecs.slice(0, 12)) {
+      const pd = r.productDetails;
+      content.push({
+        text: `${redactSecrets(pd?.featureName || r.title)} [PROPOSED NEW FEATURE · ${(pd?.priority ?? r.severity).toUpperCase()} · Complexity: ${pd?.complexity ?? r.complexity ?? 'medium'}]`,
+        style: 'h2',
+        margin: [0, 6, 0, 3],
+      });
+      content.push({
+        text: redactSecrets(
+          `Problem Solved: ${pd?.problemSolved || r.problemIdentified || r.explanation}\n` +
+            `Intended Users: ${pd?.intendedUsers || 'Repository end-users'}\n` +
+            `Proposed Functionality: ${pd?.proposedFunctionality || r.suggestedSolution || r.explanation}\n` +
+            `Expected Value: ${pd?.expectedBenefit || r.expectedBenefit || 'Improved product utility'}\n` +
+            `Implementation: ${pd?.implementationApproach || r.implementationApproach || 'Incremental rollout'}` +
+            (pd?.backendChanges ? `\nBackend Changes: ${pd.backendChanges}` : '') +
+            (pd?.frontendChanges ? `\nFrontend Changes: ${pd.frontendChanges}` : '') +
+            (pd?.databaseChanges ? `\nDatabase Changes: ${pd.databaseChanges}` : '') +
+            (pd?.relatedExistingModules?.length || r.affectedFiles.length
+              ? `\nRelated Modules: ${(pd?.relatedExistingModules ?? r.affectedFiles).slice(0, 5).join(', ')}`
+              : ''),
+        ),
+        style: 'body',
+        margin: [0, 0, 0, 8],
+      });
+    }
+  } else {
+    content.push({
+      text:
+        input.aiStatus === 'unavailable'
+          ? 'Product feature recommendations require an active AI provider (Gemini in production or Ollama/Qwen locally). No generic features were fabricated.'
+          : 'No validated product feature recommendations were generated for this repository.',
+      style: 'body',
+      margin: [0, 0, 0, 8],
+    });
+  }
+
+  // Section 13: Findings and Evidence
+  content.push({
+    text: '13. Findings and Evidence',
+    style: 'h1',
+    tocItem: true,
+    pageBreak: 'before',
+    margin: [0, 0, 0, 8],
   });
 
   if (input.findings.length > 0) {
@@ -218,9 +381,9 @@ export async function generateReportPdfBuffer(input: PdfReportInput): Promise<Bu
       [
         { text: 'Rule', style: 'th' },
         { text: 'Severity', style: 'th' },
-        { text: 'Certainty', style: 'th' },
+        { text: 'Method', style: 'th' },
         { text: 'Finding', style: 'th' },
-        { text: 'Files', style: 'th' },
+        { text: 'Files & Evidence', style: 'th' },
       ],
       ...input.findings.slice(0, 150).map((f) => [
         { text: f.ruleId, style: 'td' },
@@ -230,16 +393,26 @@ export async function generateReportPdfBuffer(input: PdfReportInput): Promise<Bu
           bold: true,
           color: severityColors[f.severity] ?? '#0F172A',
         },
-        { text: f.status === 'confirmed' ? 'Confirmed' : 'Potential', style: 'td' },
+        {
+          text: (
+            f.analysisMethod ?? (f.status === 'confirmed' ? 'deterministic' : 'potential')
+          ).replace(/_/g, ' '),
+          style: 'td',
+        },
         { text: redactSecrets(f.title), style: 'td' },
-        { text: redactSecrets(f.affectedFiles.slice(0, 2).join(', ') || '—'), style: 'td' },
+        {
+          text: redactSecrets(
+            `${f.affectedFiles.slice(0, 2).join(', ') || '—'}${f.evidenceIds?.length ? ` [${f.evidenceIds.slice(0, 2).join(', ')}]` : ''}`,
+          ),
+          style: 'td',
+        },
       ]),
     ];
 
     content.push({
       table: {
         headerRows: 1,
-        widths: [46, 54, 56, '*', 110],
+        widths: [46, 52, 64, '*', 115],
         body: tableBody,
       },
       layout: 'lightHorizontalLines',
@@ -248,6 +421,49 @@ export async function generateReportPdfBuffer(input: PdfReportInput): Promise<Bu
     content.push({
       text: 'No findings triggered by the deterministic rules that ran.',
       style: 'body',
+    });
+  }
+
+  // Section 14: Charts and Metrics
+  content.push({
+    text: '14. Charts and Metrics',
+    style: 'h1',
+    tocItem: true,
+    pageBreak: 'before',
+    margin: [0, 0, 0, 10],
+  });
+  content.push({ svg: severitySvg, margin: [0, 0, 0, 14] });
+  if (langSvg) {
+    content.push({ svg: langSvg, margin: [0, 0, 0, 14] });
+  }
+  if (categorySvg) {
+    content.push({ svg: categorySvg, margin: [0, 0, 0, 14] });
+  }
+  if (input.charts.topComplexFunctions.length > 0) {
+    content.push({
+      text: 'Top Cyclomatic Complexity Hotspots',
+      style: 'h2',
+      margin: [0, 6, 0, 4],
+    });
+    content.push({
+      table: {
+        headerRows: 1,
+        widths: ['*', '*', 60],
+        body: [
+          [
+            { text: 'Symbol', style: 'th' },
+            { text: 'Location', style: 'th' },
+            { text: 'Complexity', style: 'th' },
+          ],
+          ...input.charts.topComplexFunctions.slice(0, 10).map((fn) => [
+            { text: redactSecrets(fn.name), style: 'td' },
+            { text: redactSecrets(`${fn.path}:${fn.line}`), style: 'td' },
+            { text: String(fn.complexity), style: 'td', bold: true },
+          ]),
+        ],
+      },
+      layout: 'lightHorizontalLines',
+      margin: [0, 2, 0, 10],
     });
   }
 

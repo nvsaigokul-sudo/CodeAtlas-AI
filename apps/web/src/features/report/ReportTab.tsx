@@ -1,105 +1,92 @@
-import { useMemo, useState } from 'react';
-import { useOutletContext, useParams, useSearchParams, Link } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useOutletContext, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
-import { ChevronDown, ChevronUp, Cpu, Download, Eye, Info, Network, Search } from 'lucide-react';
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  Cpu,
+  Download,
+  GitBranch,
+  GitCommitHorizontal,
+  Info,
+  List,
+  X,
+} from 'lucide-react';
 import { apiRequest, ApiClientError } from '@/lib/api';
 import { useWorkspaceStore } from '@/lib/store';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import { EvidenceOriginBadge, SeverityBadge } from '@/components/shared/EvidenceBadge';
 import type { AnalysisSummary } from '@/features/workspace/WorkspaceLayout';
+import {
+  REPORT_NAV_SECTIONS,
+  type RecommendationsPayload,
+  type ReportNavItem,
+  type ReportPayload,
+  type ReportSectionId,
+} from './reportTypes';
+import {
+  AiDiagnosticBanner,
+  ChartsAndMetricsSection,
+  EngineeringImprovementsSection,
+  ExecutiveSummaryView,
+  FindingsAndEvidenceSection,
+  ProductFeaturesSection,
+  RepositoryOverviewView,
+  StandardReportSectionView,
+} from './ReportSectionViews';
 
-interface ReportPayload {
-  sections: Array<{
-    key: string;
-    title: string;
-    source: string;
-    blocks: Array<{
-      label: 'detected' | 'inferred' | 'ai_interpretation' | 'unknown';
-      heading?: string;
-      text: string;
-      evidenceIds?: string[];
-      items?: Array<Record<string, unknown>>;
-    }>;
-  }>;
-  charts: {
-    findingsBySeverity: Array<{ severity: string; count: number }>;
-    findingsByCategory: Array<{ category: string; count: number }>;
-    languageDistribution: Array<{ language: string; files: number }>;
-    topComplexFunctions: Array<{ name: string; path: string; complexity: number; line: number }>;
-  };
-  aiStatus: 'available' | 'unavailable' | 'partial';
-  aiProvider?: string;
-  aiModel?: string;
-  aiErrors?: string[];
-  droppedAiClaims: number;
-  limitations: string[];
-  findings: Array<{
-    id: string;
-    ruleId: string;
-    category: string;
-    severity: string;
-    status: string;
-    confidence?: string;
-    analysisMethod?: string;
-    title: string;
-    description: string;
-    suggestedResolution?: string;
-    lineReference?: string;
-    evidenceIds: string[];
-    nodeKeys: string[];
-    affectedFiles: string[];
-  }>;
+const SECTION_GROUPS: Array<ReportNavItem['group']> = [
+  'Overview',
+  'Architecture',
+  'Quality & Risk',
+  'Recommendations',
+  'Evidence & Metrics',
+];
+
+function formatAnalysisDate(iso?: string): string {
+  if (!iso) return 'Current session';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'Current session';
+  return d.toLocaleDateString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }
 
-const SEV_COLORS: Record<string, string> = {
-  critical: '#B91C1C',
-  high: '#C2410C',
-  medium: '#A16207',
-  low: '#1D4ED8',
-};
-
-const METHOD_LABELS: Record<string, { label: string; style: string }> = {
-  deterministic_rule: {
-    label: 'Deterministic rule',
-    style: 'border-[#99F6E4] bg-[#F0FDFA] text-[#0F766E]',
-  },
-  static_analysis: {
-    label: 'Static analysis',
-    style: 'border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8]',
-  },
-  ai_interpreted: {
-    label: 'AI-interpreted',
-    style: 'border-[#DDD6FE] bg-[#F5F3FF] text-[#6D28D9]',
-  },
-  unverified_hypothesis: {
-    label: 'Unverified hypothesis',
-    style: 'border-[#FDE68A] bg-[#FEFCE8] text-[#A16207]',
-  },
-};
+function isValidSectionId(val: string | null): val is ReportSectionId {
+  return Boolean(val && REPORT_NAV_SECTIONS.some((s) => s.id === val));
+}
 
 export function ReportTab() {
   const { analysisId } = useParams<{ analysisId: string }>();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const focusedFinding = searchParams.get('finding');
   const openEvidence = useWorkspaceStore((s) => s.openEvidence);
   const { analysis } = useOutletContext<{ analysis: AnalysisSummary }>();
 
-  const [expandedFindings, setExpandedFindings] = useState<Record<string, boolean>>({});
-  const [findingQuery, setFindingQuery] = useState('');
-  const [findingSeverity, setFindingSeverity] = useState('');
-  const [findingMethod, setFindingMethod] = useState('');
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const contentScrollRef = useRef<HTMLDivElement>(null);
+
+  const activeSection: ReportSectionId = useMemo(() => {
+    if (focusedFinding) return 'findings_and_evidence';
+    const param = searchParams.get('section');
+    if (isValidSectionId(param)) return param;
+    return 'executive_summary';
+  }, [focusedFinding, searchParams]);
+
+  // Close mobile drawer on Escape
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileNavOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileNavOpen]);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['report', analysisId],
@@ -109,83 +96,256 @@ export function ReportTab() {
     retryDelay: 2500,
   });
 
-  const filteredFindings = useMemo(() => {
-    const list = data?.findings ?? [];
-    return list.filter((f) => {
-      if (findingSeverity && f.severity !== findingSeverity) return false;
-      if (findingMethod && (f.analysisMethod ?? 'deterministic_rule') !== findingMethod) {
-        return false;
-      }
-      if (findingQuery.trim()) {
-        const q = findingQuery.toLowerCase();
-        return (
-          f.title.toLowerCase().includes(q) ||
-          f.description.toLowerCase().includes(q) ||
-          f.ruleId.toLowerCase().includes(q) ||
-          f.affectedFiles.some((fp) => fp.toLowerCase().includes(q))
-        );
-      }
-      return true;
-    });
-  }, [data?.findings, findingSeverity, findingMethod, findingQuery]);
+  const { data: recData, isLoading: recLoading } = useQuery({
+    queryKey: ['recommendations', analysisId],
+    enabled: Boolean(analysisId),
+    queryFn: () => apiRequest<RecommendationsPayload>(`/analyses/${analysisId}/recommendations`),
+    retry: (count, err) => err instanceof ApiClientError && err.code === 'NOT_READY' && count < 6,
+    retryDelay: 2500,
+  });
 
-  const toggleFinding = (id: string) =>
-    setExpandedFindings((prev) => ({ ...prev, [id]: !prev[id] }));
+  const engineeringItems = useMemo(
+    () => (recData?.items ?? []).filter((item) => item.improvementType !== 'product_feature'),
+    [recData?.items],
+  );
+  const productItems = useMemo(
+    () => (recData?.items ?? []).filter((item) => item.improvementType === 'product_feature'),
+    [recData?.items],
+  );
+
+  const selectSection = (next: ReportSectionId) => {
+    setMobileNavOpen(false);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('section', next);
+    if (next !== 'findings_and_evidence') {
+      nextParams.delete('finding');
+    }
+    setSearchParams(nextParams, { replace: true });
+    if (contentScrollRef.current) {
+      contentScrollRef.current.scrollTo({ top: 0, behavior: 'auto' });
+    } else if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  };
+
+  const activeIdx = REPORT_NAV_SECTIONS.findIndex((s) => s.id === activeSection);
+  const activeMeta = REPORT_NAV_SECTIONS[activeIdx] ?? REPORT_NAV_SECTIONS[0]!;
+  const prevSection = activeIdx > 0 ? REPORT_NAV_SECTIONS[activeIdx - 1] : null;
+  const nextSection =
+    activeIdx >= 0 && activeIdx < REPORT_NAV_SECTIONS.length - 1
+      ? REPORT_NAV_SECTIONS[activeIdx + 1]
+      : null;
+
+  const badgeCountFor = (id: ReportSectionId): number | null => {
+    if (id === 'engineering_improvements') return engineeringItems.length;
+    if (id === 'product_feature_improvements') return productItems.length;
+    if (id === 'findings_and_evidence') return data?.findings.length ?? 0;
+    return null;
+  };
 
   if (isLoading) {
     return (
-      <div className="space-y-4">
-        <Skeleton className="h-10 w-64" />
-        <Skeleton className="h-44 w-full" />
-        <Skeleton className="h-44 w-full" />
+      <div className="space-y-4 p-4 sm:p-6">
+        <Skeleton className="h-16 w-full" />
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[270px_minmax(0,1fr)]">
+          <Skeleton className="hidden h-96 w-full lg:block" />
+          <div className="space-y-4">
+            <Skeleton className="h-10 w-64" />
+            <Skeleton className="h-44 w-full" />
+            <Skeleton className="h-44 w-full" />
+          </div>
+        </div>
       </div>
     );
   }
 
   if (error || !data) {
     return (
-      <div className="rounded-[10px] border border-[#E5E3DC] bg-white p-6 text-sm text-[#525B65] shadow-[0_1px_2px_rgba(17,24,39,0.03)]">
-        {error instanceof ApiClientError && error.code === 'NOT_READY'
-          ? 'The engineering report is still being assembled. It will appear automatically once static rules and hybrid AI validation complete.'
-          : 'Report data is not available for this analysis.'}
+      <div className="p-4 sm:p-6">
+        <div className="rounded-[8px] border border-[#E5E3DC] bg-white p-6 text-sm text-[#525B65]">
+          {error instanceof ApiClientError && error.code === 'NOT_READY'
+            ? 'The engineering report is still being assembled. It will appear automatically once static rules and hybrid AI validation complete.'
+            : 'Report data is not available for this analysis.'}
+        </div>
       </div>
     );
   }
 
-  return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
-      {/* Sticky Left Section Index */}
-      <aside className="hidden lg:block">
-        <div className="sticky top-28 space-y-3 rounded-[10px] border border-[#E5E3DC] bg-white p-4 shadow-[0_1px_2px_rgba(17,24,39,0.03)]">
-          <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#707A84]">
-            Report Sections ({data.sections.length})
-          </div>
-          <nav aria-label="Report table of contents" className="space-y-0.5">
-            {data.sections.map((s) => (
-              <a
-                key={s.key}
-                href={`#section-${s.key}`}
-                className="block rounded-[6px] px-2.5 py-1.5 text-xs text-[#525B65] transition-colors hover:bg-[#F3F2EC] hover:text-[#14171A]"
-              >
-                {s.title}
-              </a>
-            ))}
-            <a
-              href="#section-charts"
-              className="block rounded-[6px] px-2.5 py-1.5 text-xs text-[#525B65] transition-colors hover:bg-[#F3F2EC] hover:text-[#14171A]"
-            >
-              Charts &amp; Metrics
-            </a>
-            <a
-              href="#section-findings"
-              className="block rounded-[6px] px-2.5 py-1.5 text-xs text-[#525B65] transition-colors hover:bg-[#F3F2EC] hover:text-[#14171A]"
-            >
-              Findings ({data.findings.length})
-            </a>
-          </nav>
+  const sectionByKey = new Map(data.sections.map((s) => [s.key, s]));
 
-          <div className="border-t border-[#ECEAE2] pt-3">
-            <Button variant="primary" size="sm" className="w-full" asChild>
+  const renderNavigationList = () => (
+    <nav aria-label="Report sections" className="space-y-5">
+      {SECTION_GROUPS.map((group) => {
+        const items = REPORT_NAV_SECTIONS.filter((s) => s.group === group);
+        return (
+          <div key={group} className="space-y-1">
+            <div className="px-2.5 text-[10.5px] font-semibold uppercase tracking-wider text-[#707A84]">
+              {group}
+            </div>
+            <div className="space-y-0.5">
+              {items.map((item) => {
+                const isSelected = item.id === activeSection;
+                const count = badgeCountFor(item.id);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => selectSection(item.id)}
+                    aria-current={isSelected ? 'page' : undefined}
+                    className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-[6px] px-2.5 py-2 text-left text-xs transition-colors ${
+                      isSelected
+                        ? 'bg-[#F0FDFA] font-semibold text-[#0F766E] ring-1 ring-inset ring-[#99F6E4]'
+                        : 'text-[#525B65] hover:bg-[#F3F2EC] hover:text-[#14171A]'
+                    }`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span
+                        className={`w-4 shrink-0 font-mono text-[10.5px] ${
+                          isSelected ? 'text-[#0F766E]' : 'text-[#8C95A0]'
+                        }`}
+                      >
+                        {String(item.number).padStart(2, '0')}
+                      </span>
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                    {count !== null && (
+                      <span
+                        className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] ${
+                          isSelected ? 'bg-white text-[#0F766E]' : 'bg-[#F3F2EC] text-[#525B65]'
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+    </nav>
+  );
+
+  const renderActiveSection = () => {
+    switch (activeSection) {
+      case 'executive_summary':
+        return (
+          <ExecutiveSummaryView
+            report={data}
+            analysis={analysis}
+            analysisId={analysisId!}
+            engineeringCount={engineeringItems.length}
+            productCount={productItems.length}
+            onSelectSection={selectSection}
+            onOpenEvidence={openEvidence}
+          />
+        );
+      case 'repository_overview':
+        return (
+          <RepositoryOverviewView
+            section={sectionByKey.get('repository_overview')}
+            analysis={analysis}
+            analysisId={analysisId!}
+            onOpenEvidence={openEvidence}
+          />
+        );
+      case 'engineering_improvements':
+        return (
+          <EngineeringImprovementsSection
+            items={engineeringItems}
+            analysisId={analysisId!}
+            isLoading={recLoading}
+            onOpenEvidence={openEvidence}
+          />
+        );
+      case 'product_feature_improvements':
+        return (
+          <ProductFeaturesSection
+            items={productItems}
+            analysisId={analysisId!}
+            aiStatus={data.aiStatus}
+            isLoading={recLoading}
+            onOpenEvidence={openEvidence}
+          />
+        );
+      case 'findings_and_evidence':
+        return (
+          <FindingsAndEvidenceSection
+            findings={data.findings}
+            analysisId={analysisId!}
+            rulesRun={analysis.coverage?.rulesRun ?? 16}
+            focusedFinding={focusedFinding}
+            onOpenEvidence={openEvidence}
+          />
+        );
+      case 'charts_and_metrics':
+        return <ChartsAndMetricsSection report={data} />;
+      default:
+        return (
+          <StandardReportSectionView
+            number={activeMeta.number}
+            title={activeMeta.label}
+            description={activeMeta.shortDescription}
+            section={sectionByKey.get(activeSection)}
+            analysisId={analysisId!}
+            report={data}
+            onOpenEvidence={openEvidence}
+          />
+        );
+    }
+  };
+
+  return (
+    <div className="flex min-w-0 flex-1 flex-col lg:min-h-0 lg:overflow-hidden">
+      {/* Compact Report Header & Analysis Status Strip (stays accessible above scroll panes) */}
+      <div className="shrink-0 border-b border-[#E5E3DC] bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <h1 className="truncate text-base font-semibold tracking-[-0.015em] text-[#14171A] sm:text-lg">
+                {analysis.repository?.fullName ?? 'Repository Report'}
+              </h1>
+              <span className="inline-flex items-center gap-1 rounded-[4px] border border-[#E5E3DC] bg-[#FAF9F6] px-2 py-0.5 font-mono text-[11px] text-[#525B65]">
+                <GitBranch className="h-3 w-3 text-[#707A84]" />
+                {analysis.repository?.defaultBranch ?? 'main'}
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-[4px] border border-[#E5E3DC] bg-[#FAF9F6] px-2 py-0.5 font-mono text-[11px] text-[#525B65]">
+                <GitCommitHorizontal className="h-3 w-3 text-[#707A84]" />
+                {analysis.commitSha.slice(0, 10)}
+              </span>
+              <span className="inline-flex items-center gap-1 text-[11px] text-[#707A84]">
+                <Calendar className="h-3 w-3" />
+                {formatAnalysisDate(analysis.createdAt)}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-[#525B65]">
+              <span className="inline-flex items-center gap-1.5 font-mono text-[11px]">
+                <Cpu className="h-3 w-3 text-[#0F766E]" />
+                <span className="font-semibold uppercase text-[#14171A]">AI: {data.aiStatus}</span>
+                {data.aiProvider && data.aiProvider !== 'null' && (
+                  <span className="text-[#525B65]">
+                    ({data.aiProvider} · {data.aiModel ?? 'default'})
+                  </span>
+                )}
+              </span>
+              <span className="text-[#D4D1C7]">|</span>
+              <span className="font-mono text-[11px]">
+                {analysis.coverage?.filesParsed ?? 0} parsed ·{' '}
+                {analysis.coverage?.filesSkipped ?? 0} skipped ·{' '}
+                {analysis.coverage?.filesFailed ?? 0} failed
+              </span>
+              <span className="hidden text-[#D4D1C7] md:inline">|</span>
+              <span className="hidden items-center gap-1 text-[11px] text-[#707A84] md:inline-flex">
+                <Info className="h-3 w-3 text-[#0F766E]" />
+                Static analysis only — tests were not executed
+              </span>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <Button variant="primary" size="sm" asChild>
               <a href={`/api/v1/analyses/${analysisId}/report.pdf`} download>
                 <Download className="h-3.5 w-3.5" />
                 <span>Download PDF</span>
@@ -193,371 +353,154 @@ export function ReportTab() {
             </Button>
           </div>
         </div>
-      </aside>
 
-      {/* Main Engineering Document */}
-      <div className="min-w-0 space-y-6">
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[#E5E3DC] bg-white p-4 shadow-[0_1px_2px_rgba(17,24,39,0.03)]">
-          <div className="flex items-start gap-2.5 text-xs text-[#525B65]">
-            <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#0F766E]" />
-            <div className="space-y-1">
-              <div className="font-semibold text-[#14171A]">
-                Static analysis only. This is not a complete security audit. Tests were not
-                executed.
-              </div>
-              <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                <span className="inline-flex items-center gap-1 rounded border border-[#E5E3DC] bg-[#FAF9F6] px-2 py-0.5 font-mono text-[#14171A]">
-                  <Cpu className="h-3 w-3 text-[#0F766E]" />
-                  AI: {data.aiStatus.toUpperCase()}
-                  {data.aiProvider && data.aiProvider !== 'null'
-                    ? ` (${data.aiProvider} · ${data.aiModel ?? 'default'})`
-                    : ''}
-                </span>
-                {data.droppedAiClaims > 0 && (
-                  <span className="text-[#707A84]">
-                    {data.droppedAiClaims} unverified AI claim(s) filtered out
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-          <Button variant="primary" size="sm" className="lg:hidden" asChild>
-            <a href={`/api/v1/analyses/${analysisId}/report.pdf`} download>
-              <Download className="h-3.5 w-3.5" />
-              <span>Download PDF</span>
-            </a>
-          </Button>
-        </div>
+        <AiDiagnosticBanner
+          aiStatus={data.aiStatus}
+          aiProvider={data.aiProvider}
+          aiModel={data.aiModel}
+          aiErrors={data.aiErrors}
+        />
 
-        {/* 9 Detailed Engineering Report Sections */}
-        {data.sections.map((section) => (
-          <section
-            key={section.key}
-            id={`section-${section.key}`}
-            className="rounded-[10px] border border-[#E5E3DC] bg-white p-5 shadow-[0_1px_2px_rgba(17,24,39,0.03)] sm:p-6"
+        {/* Mobile / Tablet Section Selector Bar (< lg) */}
+        <div className="flex items-center justify-between gap-2 border-t border-[#ECEAE2] bg-[#FAF9F6] px-4 py-2 lg:hidden">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setMobileNavOpen(true)}
+            aria-expanded={mobileNavOpen}
+            aria-controls="mobile-report-drawer"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ECEAE2] pb-3">
-              <h2 className="text-lg font-semibold tracking-[-0.015em] text-[#14171A]">
-                {section.title}
-              </h2>
-              <span className="rounded bg-[#F3F2EC] px-2 py-0.5 font-mono text-[10px] uppercase text-[#525B65]">
-                {section.source.replace(/_/g, ' ')}
+            <List className="h-3.5 w-3.5 text-[#0F766E]" />
+            <span>Sections</span>
+          </Button>
+          <select
+            aria-label="Select report section"
+            value={activeSection}
+            onChange={(e) => selectSection(e.target.value as ReportSectionId)}
+            className="h-8 min-w-0 flex-1 rounded-[6px] border border-[#D8D5CD] bg-white px-2 text-xs font-medium text-[#14171A]"
+          >
+            {REPORT_NAV_SECTIONS.map((s) => (
+              <option key={s.id} value={s.id}>
+                {String(s.number).padStart(2, '0')}. {s.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* Independent Scrolling Split Workspace */}
+      <div className="flex min-w-0 flex-1 lg:min-h-0 lg:overflow-hidden">
+        {/* Desktop Independent Scrolling Left Sidebar */}
+        <aside
+          aria-label="Report navigation panel"
+          className="hidden lg:flex lg:w-72 lg:shrink-0 lg:flex-col lg:border-r lg:border-[#E5E3DC] lg:bg-white"
+        >
+          <div className="shrink-0 border-b border-[#ECEAE2] px-4 py-3">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-mono font-semibold uppercase tracking-wider text-[#525B65]">
+                Report Navigation
+              </span>
+              <span className="font-mono text-[#0F766E]">
+                {activeMeta.number} / {REPORT_NAV_SECTIONS.length}
               </span>
             </div>
-
-            <div className="mt-4 space-y-5">
-              {section.blocks.map((block, idx) => (
-                <div key={idx} className="space-y-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {block.heading && (
-                      <h3 className="text-sm font-semibold text-[#14171A]">{block.heading}</h3>
-                    )}
-                    <EvidenceOriginBadge label={block.label} />
-                    {(block.evidenceIds ?? []).slice(0, 4).map((evId) => (
-                      <button
-                        key={evId}
-                        type="button"
-                        onClick={() => openEvidence(analysisId!, evId)}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-[5px] border border-[#E5E3DC] bg-[#FAF9F6] px-2 py-0.5 font-mono text-[11px] text-[#0F766E] transition-colors hover:border-[#0F766E] hover:bg-[#F0FDFA]"
-                      >
-                        <Eye className="h-3 w-3" />
-                        <span>Evidence ({evId})</span>
-                      </button>
-                    ))}
-                  </div>
-
-                  <p className="text-sm leading-relaxed text-[#374151]">{block.text}</p>
-
-                  {block.items && block.items.length > 0 && (
-                    <div className="overflow-x-auto rounded-[8px] border border-[#E5E3DC]">
-                      <table className="w-full text-left text-xs">
-                        <thead className="border-b border-[#E5E3DC] bg-[#F6F5F0] text-[#525B65]">
-                          <tr>
-                            {Object.keys(block.items[0]!).map((col) => (
-                              <th key={col} className="px-3.5 py-2.5 font-semibold capitalize">
-                                {col.replace(/([A-Z])/g, ' $1')}
-                              </th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[#ECEAE2] bg-white text-[#14171A]">
-                          {block.items.slice(0, 25).map((row, rIdx) => (
-                            <tr key={rIdx} className="hover:bg-[#FAF9F6]">
-                              {Object.values(row).map((val, cIdx) => (
-                                <td key={cIdx} className="px-3.5 py-2 font-mono text-[11px]">
-                                  {String(val ?? '—')}
-                                </td>
-                              ))}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              ))}
+            <div
+              className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#ECEAE2]"
+              role="progressbar"
+              aria-valuenow={activeMeta.number}
+              aria-valuemin={1}
+              aria-valuemax={REPORT_NAV_SECTIONS.length}
+              aria-label="Report section progress"
+            >
+              <div
+                className="h-full bg-[#0F766E] transition-all duration-200"
+                style={{ width: `${(activeMeta.number / REPORT_NAV_SECTIONS.length) * 100}%` }}
+              />
             </div>
-          </section>
-        ))}
+          </div>
 
-        {/* Charts + Accessible Data Tables */}
-        <section
-          id="section-charts"
-          className="space-y-5 rounded-[10px] border border-[#E5E3DC] bg-white p-5 shadow-[0_1px_2px_rgba(17,24,39,0.03)] sm:p-6"
+          <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4">{renderNavigationList()}</div>
+        </aside>
+
+        {/* Central Independent Scrolling Section Content Area */}
+        <div
+          ref={contentScrollRef}
+          data-testid="report-content-pane"
+          className="min-w-0 flex-1 bg-[#FAF9F6] lg:min-h-0 lg:overflow-y-auto"
         >
-          <h2 className="border-b border-[#ECEAE2] pb-3 text-lg font-semibold tracking-[-0.015em] text-[#14171A]">
-            Charts &amp; Metrics
-          </h2>
+          <div className="mx-auto max-w-4xl px-4 py-6 sm:px-8 sm:py-8">
+            <section aria-label={activeMeta.label}>{renderActiveSection()}</section>
 
-          <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-            <div>
-              <h3 className="mb-2 text-sm font-semibold text-[#14171A]">Findings by Severity</h3>
-              <div className="h-52 w-full rounded-[8px] border border-[#E5E3DC] bg-[#FAF9F6] p-2">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={data.charts.findingsBySeverity}>
-                    <CartesianGrid stroke="#E5E3DC" strokeDasharray="3 3" />
-                    <XAxis dataKey="severity" stroke="#525B65" fontSize={11} />
-                    <YAxis stroke="#525B65" fontSize={11} allowDecimals={false} />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: '#FFFFFF',
-                        borderColor: '#E5E3DC',
-                        color: '#14171A',
-                        borderRadius: 6,
-                        fontSize: 12,
-                      }}
-                    />
-                    <Bar dataKey="count" radius={[4, 4, 0, 0]}>
-                      {data.charts.findingsBySeverity.map((entry) => (
-                        <Cell key={entry.severity} fill={SEV_COLORS[entry.severity] ?? '#0F766E'} />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-              <table className="mt-2.5 w-full overflow-hidden rounded-[6px] border border-[#E5E3DC] text-left text-xs">
-                <thead className="border-b border-[#E5E3DC] bg-[#F6F5F0] text-[#525B65]">
-                  <tr>
-                    <th className="px-3 py-1.5 font-semibold">Severity</th>
-                    <th className="px-3 py-1.5 font-semibold">Count</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#ECEAE2] bg-white">
-                  {data.charts.findingsBySeverity.map((r) => (
-                    <tr key={r.severity}>
-                      <td className="px-3 py-1.5 uppercase text-[#525B65]">{r.severity}</td>
-                      <td className="px-3 py-1.5 font-mono text-[#14171A]">{r.count}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <div>
-              <h3 className="mb-2 text-sm font-semibold text-[#14171A]">Language Distribution</h3>
-              <div className="h-52 w-full rounded-[8px] border border-[#E5E3DC] bg-[#FAF9F6] p-2">
-                {data.charts.languageDistribution.length > 0 ? (
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={data.charts.languageDistribution}>
-                      <CartesianGrid stroke="#E5E3DC" strokeDasharray="3 3" />
-                      <XAxis dataKey="language" stroke="#525B65" fontSize={11} />
-                      <YAxis stroke="#525B65" fontSize={11} allowDecimals={false} />
-                      <Tooltip
-                        contentStyle={{
-                          backgroundColor: '#FFFFFF',
-                          borderColor: '#E5E3DC',
-                          color: '#14171A',
-                          borderRadius: 6,
-                          fontSize: 12,
-                        }}
-                      />
-                      <Bar dataKey="files" fill="#0F766E" radius={[4, 4, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
-                ) : (
-                  <div className="flex h-full items-center justify-center text-xs text-[#707A84]">
-                    No supported source languages detected.
-                  </div>
+            {/* Section Footer Pagination */}
+            <footer className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-[#E5E3DC] pt-5">
+              <div>
+                {prevSection && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => selectSection(prevSection.id)}
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    <span>
+                      {String(prevSection.number).padStart(2, '0')}. {prevSection.label}
+                    </span>
+                  </Button>
                 )}
               </div>
-              <table className="mt-2.5 w-full overflow-hidden rounded-[6px] border border-[#E5E3DC] text-left text-xs">
-                <thead className="border-b border-[#E5E3DC] bg-[#F6F5F0] text-[#525B65]">
-                  <tr>
-                    <th className="px-3 py-1.5 font-semibold">Language</th>
-                    <th className="px-3 py-1.5 font-semibold">Files</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#ECEAE2] bg-white">
-                  {data.charts.languageDistribution.map((r) => (
-                    <tr key={r.language}>
-                      <td className="px-3 py-1.5 text-[#525B65]">{r.language}</td>
-                      <td className="px-3 py-1.5 font-mono text-[#14171A]">{r.files}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-
-        {/* Expandable Evidence-Backed Detailed Findings */}
-        <section
-          id="section-findings"
-          className="rounded-[10px] border border-[#E5E3DC] bg-white p-5 shadow-[0_1px_2px_rgba(17,24,39,0.03)] sm:p-6"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#ECEAE2] pb-3">
-            <h2 className="text-lg font-semibold tracking-[-0.015em] text-[#14171A]">
-              Evidence-Backed Findings ({filteredFindings.length} / {data.findings.length})
-            </h2>
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[#707A84]" />
-                <Input
-                  value={findingQuery}
-                  onChange={(e) => setFindingQuery(e.target.value)}
-                  placeholder="Search findings…"
-                  aria-label="Search findings"
-                  className="h-8 w-44 pl-8 text-xs"
-                />
-              </div>
-              <select
-                aria-label="Filter findings by severity"
-                value={findingSeverity}
-                onChange={(e) => setFindingSeverity(e.target.value)}
-                className="h-8 rounded-[6px] border border-[#D8D5CD] bg-white px-2 text-xs text-[#14171A]"
-              >
-                <option value="">All severities</option>
-                <option value="critical">Critical</option>
-                <option value="high">High</option>
-                <option value="medium">Medium</option>
-                <option value="low">Low</option>
-              </select>
-              <select
-                aria-label="Filter findings by method"
-                value={findingMethod}
-                onChange={(e) => setFindingMethod(e.target.value)}
-                className="h-8 rounded-[6px] border border-[#D8D5CD] bg-white px-2 text-xs text-[#14171A]"
-              >
-                <option value="">All methods</option>
-                <option value="deterministic_rule">Deterministic rule</option>
-                <option value="ai_interpreted">AI-interpreted</option>
-                <option value="unverified_hypothesis">Unverified hypothesis</option>
-              </select>
-            </div>
-          </div>
-
-          {filteredFindings.length === 0 ? (
-            <p className="mt-4 text-xs text-[#525B65]">
-              {data.findings.length === 0
-                ? `No findings from the ${analysis.coverage?.rulesRun ?? 16} rules that ran. Static rules cannot guarantee the absence of defects.`
-                : 'No findings match your current filters.'}
-            </p>
-          ) : (
-            <div className="mt-4 divide-y divide-[#ECEAE2]">
-              {filteredFindings.map((f) => {
-                const isExpanded = Boolean(expandedFindings[f.id] || focusedFinding === f.id);
-                const methodMeta =
-                  METHOD_LABELS[f.analysisMethod ?? 'deterministic_rule'] ??
-                  METHOD_LABELS.deterministic_rule!;
-                return (
-                  <article
-                    key={f.id}
-                    className={`py-4 first:pt-0 last:pb-0 ${
-                      focusedFinding === f.id ? 'rounded-[8px] bg-[#F0FDFA] px-3' : ''
-                    }`}
+              <span className="font-mono text-[11px] text-[#707A84]">
+                Section {activeMeta.number} of {REPORT_NAV_SECTIONS.length}
+              </span>
+              <div>
+                {nextSection && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => selectSection(nextSection.id)}
                   >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <SeverityBadge severity={f.severity} />
-                          <span className="font-mono text-xs text-[#525B65]">{f.ruleId}</span>
-                          <span
-                            className={`rounded-[5px] border px-1.5 py-0.5 text-[10px] font-medium ${methodMeta.style}`}
-                          >
-                            {methodMeta.label}
-                          </span>
-                          <span className="rounded-[5px] border border-[#E5E3DC] bg-[#F6F5F0] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[#525B65]">
-                            Confidence:{' '}
-                            {f.confidence ?? (f.status === 'confirmed' ? 'high' : 'medium')}
-                          </span>
-                        </div>
-                        <h3 className="text-sm font-semibold text-[#14171A]">{f.title}</h3>
-                      </div>
-
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => toggleFinding(f.id)}
-                        aria-expanded={isExpanded}
-                      >
-                        {isExpanded ? (
-                          <>
-                            <ChevronUp className="h-3.5 w-3.5" />
-                            <span>Hide details</span>
-                          </>
-                        ) : (
-                          <>
-                            <ChevronDown className="h-3.5 w-3.5" />
-                            <span>Details</span>
-                          </>
-                        )}
-                      </Button>
-                    </div>
-
-                    <p className="mt-1.5 text-xs leading-relaxed text-[#525B65]">{f.description}</p>
-
-                    {isExpanded && (
-                      <div className="mt-3 space-y-2 rounded-[8px] border border-[#E5E3DC] bg-[#FAF9F6] p-3 text-xs">
-                        {f.affectedFiles.length > 0 && (
-                          <div>
-                            <span className="font-semibold text-[#14171A]">Affected files: </span>
-                            <span className="font-mono text-[#525B65]">
-                              {f.affectedFiles.join(', ')}
-                              {f.lineReference ? ` (${f.lineReference})` : ''}
-                            </span>
-                          </div>
-                        )}
-                        {f.suggestedResolution && (
-                          <div>
-                            <span className="font-semibold text-[#14171A]">
-                              Suggested resolution:{' '}
-                            </span>
-                            <span className="text-[#374151]">{f.suggestedResolution}</span>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
-                      {f.evidenceIds.map((evId) => (
-                        <Button
-                          key={evId}
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => openEvidence(analysisId!, evId)}
-                        >
-                          <Eye className="h-3.5 w-3.5 text-[#0F766E]" />
-                          <span>View evidence ({evId})</span>
-                        </Button>
-                      ))}
-                      {f.nodeKeys[0] && (
-                        <Button variant="ghost" size="sm" asChild>
-                          <Link
-                            to={`/a/${analysisId}/relations?node=${encodeURIComponent(f.nodeKeys[0])}`}
-                          >
-                            <Network className="h-3.5 w-3.5" />
-                            <span>Inspect in Relations</span>
-                          </Link>
-                        </Button>
-                      )}
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </section>
+                    <span>
+                      {String(nextSection.number).padStart(2, '0')}. {nextSection.label}
+                    </span>
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </Button>
+                )}
+              </div>
+            </footer>
+          </div>
+        </div>
       </div>
+
+      {/* Mobile / Tablet Collapsible Navigation Drawer */}
+      {mobileNavOpen && (
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div
+            className="fixed inset-0 bg-[#14171A]/35"
+            aria-hidden="true"
+            onClick={() => setMobileNavOpen(false)}
+          />
+          <aside
+            id="mobile-report-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Report sections drawer"
+            className="relative z-10 flex h-full w-72 max-w-[85vw] flex-col border-r border-[#E5E3DC] bg-white shadow-xl"
+          >
+            <div className="flex items-center justify-between border-b border-[#ECEAE2] px-4 py-3">
+              <span className="font-mono text-xs font-semibold uppercase tracking-wider text-[#14171A]">
+                Report Sections ({REPORT_NAV_SECTIONS.length})
+              </span>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setMobileNavOpen(false)}
+                aria-label="Close report sections drawer"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4">{renderNavigationList()}</div>
+          </aside>
+        </div>
+      )}
     </div>
   );
 }
