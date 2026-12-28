@@ -19,7 +19,7 @@
 | Production Dependency Audit  | `npm audit --omit=dev`                                             | Production runtime dependencies                                                                            | **PASSED** (0 vulnerabilities)               |              ~2 s |
 | Live Render Production Audit | Playwright + HTTP against `https://codeatlas-ai-j76j.onrender.com` | `/health`, `/ready`, `/api/v1/auth/config`, `/api/v1/ai/health`, `expressjs/cors` analysis, 14-section PDF | **PASSED** (`AI Completed`, `119,202` B PDF) |              Live |
 
-> **Honest Code Coverage Note:** Line/branch code coverage percentages (`vitest --coverage`) were **not** executed in this verification pass; no coverage percentage is claimed here.
+> **Code Coverage Note:** Line/branch code coverage percentages (`vitest --coverage`) were **not** executed in this verification pass; no coverage percentage is claimed here.
 
 ---
 

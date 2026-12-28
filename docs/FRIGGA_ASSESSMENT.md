@@ -1,6 +1,6 @@
 # CodeAtlas AI — Frigga Cloud Labs Technical Assessment Report
 
-- **Candidate Project:** CodeAtlas AI
+- **Project:** CodeAtlas AI
 - **Role:** Software Developer Intern — Frigga Cloud Labs Technical Assessment
 - **GitHub Repository:** https://github.com/nvsaigokul-sudo/CodeAtlas-AI
 - **Live Deployment:** https://codeatlas-ai-j76j.onrender.com
@@ -150,7 +150,7 @@ Full details are recorded in [`docs/TESTING_REPORT.md`](TESTING_REPORT.md):
 
 ## 13. Code0 Usage
 
-Development notes and evidence structure for the Code0 VS Code extension are maintained in [`docs/CODE0_USAGE.md`](CODE0_USAGE.md). Because no Code0 transcripts were stored in the repository's Git history, candidate-specific Code0 prompt/assistance fields are explicitly marked with placeholders in `docs/CODE0_USAGE.md` for completion prior to submission without fabricating interactions.
+Project-specific workflow examples showing how Frigga Code0 features (**AI Chat**, **Feature Mapping**, **Code Graph**, **Plans & Tasks**, and **Git Tree**) map onto CodeAtlas AI's four core engineering areas are documented in [`docs/CODE0_USAGE.md`](CODE0_USAGE.md). The document clearly separates verified CodeAtlas AI commits, source files, and test outcomes from workflow examples without claiming unrecorded historical Code0 interactions.
 
 ---
 

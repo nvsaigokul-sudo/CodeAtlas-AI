@@ -51,8 +51,8 @@ Render Environment Variables
    **Yes.** Verified live bundle `index-BfWiCehM.js` and `/api/v1/ai/health` returning the new `configuredProvider` field from commit `98a6780`.
 9. **Is the provider initialized once at startup with stale configuration?**  
    **No.** Both `worker.ts` and `analysisRoutes.ts` resolve `createAiProvider()` from `getEnv()`. However, Render only injects newly added environment variables after saving changes and restarting/redeploying the service.
-10. **Is the user's Gemini API key compatible with `@google/genai` and `gemini-2.5-flash`?**  
-    **Yes — confirmed end-to-end.** Passing the provided key via backend `process.env.GEMINI_API_KEY` succeeded on the first call (`GEMINI_OK`), passed `GET /api/v1/ai/health` (`available: true`), and completed all **4/4** hybrid AI analysis stages on a real public GitHub repository (`expressjs/cors`) with `0` errors and `0` dropped claims.
+10. **Is the configured Gemini API key compatible with `@google/genai` and `gemini-2.5-flash`?**
+    **Yes — confirmed end-to-end.** Passing the API key via backend `process.env.GEMINI_API_KEY` succeeded on the first call (`GEMINI_OK`), passed `GET /api/v1/ai/health` (`available: true`), and completed all **4/4** hybrid AI analysis stages on a real public GitHub repository (`expressjs/cors`) with `0` errors and `0` dropped claims.
 
 ---
 

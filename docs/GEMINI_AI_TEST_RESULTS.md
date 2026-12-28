@@ -1,8 +1,8 @@
 # Gemini AI & Report UI Verification Test Results
 
-**Test Date**: 2026-12-27  
-**Branch / Scope**: Working tree (pre-approval, not yet pushed or deployed to Render)  
-**Google OAuth**: Untouched (`apps/api/src/auth/google.ts`, `apps/api/src/routes/authRoutes.ts`, `apps/web/src/features/auth/AuthPages.tsx` had zero modifications).
+- **Test Date:** 2026-12-27
+- **Scope:** Pre-deployment verification pass prior to production rollout (subsequently superseded by live Gemini production verification in [`docs/GEMINI_FINAL_VERIFICATION.md`](GEMINI_FINAL_VERIFICATION.md) and [`docs/TESTING_REPORT.md`](TESTING_REPORT.md)).
+- **Google OAuth:** Preserved untouched (`apps/api/src/auth/google.ts`, `apps/api/src/routes/authRoutes.ts`, `apps/web/src/features/auth/AuthPages.tsx`).
 
 ---
 
@@ -33,11 +33,9 @@ Executed directly against Google's real Gemini API endpoint using `@google/genai
 
 ## 3. Live Valid-Key Gemini Connectivity & Real-Repo Gemini Run
 
-- **Status**: **PENDING VALID `GEMINI_API_KEY`**
-- Because no valid `GEMINI_API_KEY` is present in this local environment (and per strict security rules we never fabricate live API responses), a live valid-key Gemini request and live Gemini repository analysis must be verified immediately after:
-  1. Setting `GEMINI_API_KEY`, `AI_PROVIDER=gemini`, and `GEMINI_MODEL=gemini-2.5-flash` in Render (or locally for a one-off smoke check), and
-  2. Deploying this updated backend build (after explicit user approval).
-- Note: The shared 4-stage hybrid AI pipeline (`repository_understanding` -> `engineering_assessment` -> `engineering_improvements` -> `product_features`) was already verified end-to-end against real GitHub repository `nvsaigokul-sudo/SeatSpot` using local Ollama (`qwen3.5:4b`) with 4/4 stages succeeding, 0 errors, and 0 dropped claims, and verified via mocked hybrid integration tests in `tests/integration/api.test.ts`.
+- **Status at Pre-Deployment Pass:** Deferred until production Render configuration (subsequently verified live in [`docs/GEMINI_FINAL_VERIFICATION.md`](GEMINI_FINAL_VERIFICATION.md) and [`docs/TESTING_REPORT.md`](TESTING_REPORT.md)).
+- No `GEMINI_API_KEY` was stored in the local workstation environment during this pre-deployment check. Live Gemini connectivity and real-repository analysis were executed separately once `GEMINI_API_KEY`, `AI_PROVIDER=gemini`, and `GEMINI_MODEL=gemini-2.5-flash` were configured.
+- The shared 4-stage hybrid AI pipeline (`repository_understanding` -> `engineering_assessment` -> `engineering_improvements` -> `product_features`) was verified end-to-end against `nvsaigokul-sudo/SeatSpot` using local Ollama (`qwen3.5:4b`) with 4/4 stages succeeding, 0 errors, and 0 dropped claims, and via mocked hybrid integration tests in `tests/integration/api.test.ts`.
 
 ---
 
@@ -72,4 +70,4 @@ Executed with Playwright + Chrome against the real single-origin Express 5 + bui
 
 ## 6. Build, Typecheck, Lint & Format Checks
 
-Verified via final pre-commit gate commands (recorded below in the final engineering summary).
+Verified via `npm run format:check`, `npm run lint`, `npm run typecheck`, and `npm run build` (all passing with 0 errors and 0 warnings).

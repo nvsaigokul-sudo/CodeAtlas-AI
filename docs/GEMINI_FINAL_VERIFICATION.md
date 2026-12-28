@@ -16,7 +16,7 @@ Total Gemini API calls made across the entire verification: **6 calls total**:
 
 ---
 
-## 2. Phase 2 — Minimal Gemini Connectivity Test Result
+## 2. Minimal Gemini Connectivity Test Result
 
 - **Environment Check**: `ENV_KEY_PRESENT: true` (value redacted)
 - **SDK**: `@google/genai@3.12.0` (`new GoogleGenAI({ apiKey })`)
@@ -29,7 +29,7 @@ Total Gemini API calls made across the entire verification: **6 calls total**:
 
 ---
 
-## 3. Phase 3 — Real Background Worker & Repository Analysis Result
+## 3. Real Background Worker & Repository Analysis Result
 
 Executed through the real Express 5 API (`apps/api/dist/app.js`), real in-process background worker (`apps/api/dist/jobs/worker.js`), and real MongoDB persistence (`MongoMemoryServer`) with `AI_PROVIDER=gemini`, `GEMINI_MODEL=gemini-2.5-flash`, and the real backend `GEMINI_API_KEY`:
 
@@ -78,24 +78,25 @@ Executed through the real Express 5 API (`apps/api/dist/app.js`), real in-proces
 
 ## 4. Local Code Quality Checks
 
-All checks run after Phase 4 & 5 changes (recorded in the final summary):
+All local verification gates passed following the startup validation and 5-state Report UI updates:
 
-- `npm run format:check`
-- `npm run lint`
-- `npm run typecheck`
-- `npx vitest run packages/ai/src/ai.test.ts tests/integration/api.test.ts`
-- `npm run build`
+- `npm run format:check` — Passed
+- `npm run lint` — Passed (0 errors, 0 warnings)
+- `npm run typecheck` — Passed
+- `npx vitest run packages/ai/src/ai.test.ts tests/integration/api.test.ts` — Passed (17 / 17 tests)
+- `npm run build` — Passed
 
 ---
 
-## 5. Remaining Render Configuration Required
+## 5. Production Render Configuration
 
-To activate Gemini on `https://codeatlas-ai-j76j.onrender.com`:
+Production Gemini configuration for `https://codeatlas-ai-j76j.onrender.com`:
 
-1. Open Render Dashboard -> **codeatlas-ai** -> **Environment**.
-2. Confirm/add these exact variables (no quotes, no extra spaces):
+1. In Render Dashboard -> **codeatlas-ai** -> **Environment**, configure:
    - `AI_PROVIDER` = `gemini`
-   - `GEMINI_API_KEY` = `<your Gemini API key>`
+   - `GEMINI_API_KEY` = Google AI Studio Gemini API key (backend-only secret)
    - `GEMINI_MODEL` = `gemini-2.5-flash`
-3. Click **Save Changes** (Render automatically restarts/redeploys the container so the process receives `GEMINI_API_KEY`).
-4. After restart, verify `GET /api/v1/ai/health` returns `"available": true` and **start a new repository analysis** (do not refresh an older deterministic-only report URL from History).
+2. Save changes so Render restarts the container with the environment variables injected.
+3. Verify `GET /api/v1/ai/health` returns `"available": true` and run a new repository analysis (existing saved reports are immutable historical snapshots).
+
+> **Live Production Confirmation (`2026-12-28`):** Subsequent live verification on `https://codeatlas-ai-j76j.onrender.com` confirmed `GET /api/v1/ai/health` returning `{"configuredProvider":"gemini","provider":"gemini","model":"gemini-2.5-flash","available":true}` and a completed live Gemini analysis with `AI Completed` status and 14-section PDF export (see [`docs/TESTING_REPORT.md`](TESTING_REPORT.md)).

@@ -1,6 +1,6 @@
 # Stage 1 — PRD Analysis & Implementation Plan
 
-> Source of truth: `CODEATLAS_AI_PRD.md` (v1.0, 26 December 2026)
+> **Historical Design Record:** Captured during initial v1.0 architecture planning (26 December 2026). For the current implemented architecture, live deployment configuration, and latest test results, see [`docs/architecture.md`](../architecture.md) and [`docs/TESTING_REPORT.md`](../TESTING_REPORT.md).
 
 ## 1. Feature Inventory & Acceptance Criteria Summary
 
@@ -63,22 +63,22 @@ No additional unresolvable conflicts were found. One implementation detail was c
 
 - **Node/TS version:** Host has Node.js `v24.17.0` and npm `11.13.0` (matches PRD). `typescript@latest` is `7.1.2`, so we explicitly pin `typescript@~6.0.3` per D10.
 
-## 6. Master Implementation Checklist
+## 6. Initial Stage Plan (Historical)
 
-- [x] Stage 1: Complete PRD review, risk analysis, credential inventory, and implementation checklist
-- [x] Stage 2: Official documentation review & Tool Selection Report (`docs/decisions/tools.md`)
-- [ ] Stage 3: Monorepo workspace setup, strict TS 6.x, Tailwind CSS 4, shadcn/ui, Express 5, Mongoose, ESLint/Prettier, Vitest/Playwright, `.env.example`
-- [ ] Stage 4: Dark-first Design System tokens, self-hosted Inter & JetBrains Mono fonts, shared UI primitives, motion & reduced-motion utilities
-- [ ] Stage 5.1: `packages/shared` Zod schemas, error codes, URL validator, redaction helpers
-- [ ] Stage 5.2: Test fixtures (`tests/fixtures/repos`: `express-react`, `spring-rest`, `empty`, `unsupported`, `large-generated`, `malicious`, `broken-syntax`) with expected manifests
-- [ ] Stage 5.3: API core (env validation, Pino logger, Helmet/CSP, CSRF/Origin, rate limits, health/ready, Mongoose models & indexes)
-- [ ] Stage 5.4: Guest sessions, Auth (register, verify, login, logout, Google OAuth, password reset, guest transfer), `requireOwnership`, History & Search History
-- [ ] Stage 5.5: GitHub retrieval, safe archive extractor, discovery, tech detector, JS/TS parser (`ts-morph`), Java parser (`web-tree-sitter`), MongoDB job queue + SSE
-- [ ] Stage 5.6: `packages/graph` (multigraph, directory/file/symbol aggregation, Tarjan SCC cycles, impact traversal, flow inference)
-- [ ] Stage 5.7: `packages/rules` (all 16 rules + OSV.dev client + evidence builder & secret redaction + rule fixture tests)
-- [ ] Stage 5.8: `packages/ai` (`AiProvider`, `GeminiProvider`, `NullProvider`, `FakeProvider`, prompts, strict claim validator)
-- [ ] Stage 5.9: Report assembly + `pdfmake` PDF generator (cover, TOC, repeating tables, inline SVG charts, redacted secrets)
-- [ ] Stage 5.10: P1 Improvements & Code Changes (diff proposal, SHA-256 approval, overlay apply + syntax check, `.patch` download, P2 sandbox guard)
-- [ ] Stage 5.11: Full React 19 SPA (Landing, Auth, Workspace shell + History sidebar, Report, Flowchart, Relations with `elkjs` worker, Improvements with CodeMirror merge view, Settings, `Ctrl/Cmd+K` command menu)
-- [ ] Stage 6: Typecheck, ESLint, Prettier, unit/integration/API/ownership/E2E/axe tests, browser visual & responsive verification (360/768/1440px), performance profiling
-- [ ] Stage 7: Complete README, architecture, API, setup, deployment, performance docs, screenshots, demo instructions, and `PROJECT_PROGRESS.md`
+1. **Stage 1:** PRD review, risk analysis, credential inventory, and implementation plan.
+2. **Stage 2:** Official documentation review and Tool Selection Report (`docs/decisions/tools.md`).
+3. **Stage 3:** Monorepo workspace setup, strict TS 6.x, Tailwind CSS 4, Radix UI, Express 5, Mongoose, ESLint/Prettier, Vitest/Playwright, and `.env.example`.
+4. **Stage 4:** Design system tokens, self-hosted Inter & JetBrains Mono fonts, shared UI primitives, and reduced-motion utilities.
+5. **Stage 5.1:** `packages/shared` Zod schemas, error codes, URL validator, and redaction helpers.
+6. **Stage 5.2:** Test fixtures (`tests/fixtures/repos`: `express-react`, `spring-rest`, `empty`, `unsupported`, `large-generated`, `malicious`, `broken-syntax`).
+7. **Stage 5.3:** API core (env validation, Pino logger, Helmet/CSP, CSRF/Origin, rate limits, health/ready, Mongoose models & indexes).
+8. **Stage 5.4:** Guest sessions, Auth (register, verify, login, logout, Google OAuth, password reset, guest transfer), `requireOwnership`, History & Search History.
+9. **Stage 5.5:** GitHub retrieval, safe archive extractor, discovery, tech detector, JS/TS parser (`ts-morph`), Java parser (`web-tree-sitter`), MongoDB job queue + SSE.
+10. **Stage 5.6:** `packages/graph` (multigraph, directory/file/symbol aggregation, Tarjan SCC cycles, impact traversal, flow inference).
+11. **Stage 5.7:** `packages/rules` (all 16 rules + OSV.dev client + evidence builder & secret redaction + rule fixture tests).
+12. **Stage 5.8:** `packages/ai` (`AiProvider`, `GeminiProvider`, `NullProvider`, `FakeProvider`, prompts, strict claim validator).
+13. **Stage 5.9:** Report assembly + `pdfmake` PDF generator (cover, TOC, repeating tables, inline SVG charts, redacted secrets).
+14. **Stage 5.10:** P1 Improvements & Code Changes (diff proposal, SHA-256 approval, overlay apply + syntax check, `.patch` download, P2 sandbox guard).
+15. **Stage 5.11:** Full React 19 SPA (Landing, Auth, Workspace shell + History sidebar, Report, Flowchart, Relations with `elkjs` worker, Improvements with CodeMirror merge view, Settings, `Ctrl/Cmd+K` command menu).
+16. **Stage 6:** Typecheck, ESLint, Prettier, unit/integration/API/ownership/E2E tests, responsive verification, and performance profiling.
+17. **Stage 7:** README, architecture, API, setup, deployment, performance docs, and progress tracking.

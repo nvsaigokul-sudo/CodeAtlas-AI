@@ -4,7 +4,7 @@
 
 - **Local Development**: `AI_PROVIDER=ollama` (`OLLAMA_BASE_URL`, `OLLAMA_MODEL=qwen3.5:4b`).
 - **Production on Render**: `AI_PROVIDER=gemini` (`GEMINI_API_KEY`, `GEMINI_MODEL=gemini-2.5-flash`).
-- Both environments execute the **exact same** `buildHybridAiContext`, `runHybridAiAnalysis`, Zod schemas, evidence validator, 9-section report assembler, and Improvements queue.
+- Both environments execute the **exact same** `buildHybridAiContext`, `runHybridAiAnalysis`, Zod schemas, evidence validator, report assembler, and Improvements queue.
 - When `NODE_ENV=production`:
   - `AI_PROVIDER=ollama` and `AI_PROVIDER=fake` are rejected at boot.
   - No Ollama binary, local weights, or `localhost:11434` connections exist in the Docker image or runtime.
@@ -43,4 +43,4 @@ Configure these in **Render Dashboard → Service (`codeatlas-ai`) → Environme
 1. Confirm `render.yaml` has `AI_PROVIDER=gemini` and `GEMINI_MODEL=gemini-2.5-flash`.
 2. Confirm `npm run build`, `npm run typecheck`, `npm run lint`, and `npm test` all pass cleanly.
 3. Confirm `GOOGLE_CLIENT_ID` authorized JavaScript origin includes `https://codeatlas-ai-j76j.onrender.com` (see `docs/GOOGLE_OAUTH_SETUP.md`).
-4. Deploy only after explicit approval, then verify `/health`, `/ready`, `/api/v1/auth/config`, Google sign-in, and a live repository analysis on `https://codeatlas-ai-j76j.onrender.com`.
+4. After deploying, verify `/health`, `/ready`, `/api/v1/auth/config`, `/api/v1/ai/health`, Google sign-in, and a live repository analysis on `https://codeatlas-ai-j76j.onrender.com`.

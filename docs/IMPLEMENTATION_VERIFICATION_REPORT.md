@@ -1,22 +1,24 @@
 # CodeAtlas AI — Implementation & Verification Report
 
+> **Historical Milestone Snapshot (`8f486a1`):** This report records local verification results for the core platform upgrade prior to production rollout. For current post-deployment test results and live Gemini production verification, see [`docs/TESTING_REPORT.md`](TESTING_REPORT.md) and [`docs/GEMINI_FINAL_VERIFICATION.md`](GEMINI_FINAL_VERIFICATION.md).
+
 ## 1. Executive Summary
 
-This report documents the completed engineering upgrade of **CodeAtlas AI** covering authentication/Google OAuth hardening, Flowchart and Relations pipeline fixes (resolving both production SeatSpot screenshot failures), a shared Hybrid AI Engine supporting local **Qwen (`qwen3.5:4b`) via Ollama** and production **Gemini (`gemini-2.5-flash`) on Render**, a 9-section detailed engineering report with upgraded PDF export, and dual-category Improvements (Code & Engineering Improvements + Repository-Specific Product Feature Recommendations).
+This report documents the completed engineering upgrade of **CodeAtlas AI** covering authentication/Google OAuth hardening, Flowchart and Relations pipeline fixes (resolving both production SeatSpot screenshot failures), a shared Hybrid AI Engine supporting local **Qwen (`qwen3.5:4b`) via Ollama** and production **Gemini (`gemini-2.5-flash`) on Render**, a detailed engineering report with upgraded PDF export, and dual-category Improvements (Code & Engineering Improvements + Repository-Specific Product Feature Recommendations).
 
-## 2. Status Breakdown (Evidence-Backed)
+## 2. Status Breakdown (At Milestone Verification)
 
-| Area                                                                  | Implemented | Tested Locally |                         Verified with Real Repo Data                          | Ready for Production |        Deployed        | Verified in Production |
-| --------------------------------------------------------------------- | :---------: | :------------: | :---------------------------------------------------------------------------: | :------------------: | :--------------------: | :--------------------: |
-| Google OAuth + Email/Password + Guest + MongoDB Auth                  |     Yes     |      Yes       |                          N/A (DB integration tests)                           |         Yes          | No (awaiting approval) |           No           |
-| Analysis Foundation (TS/JS, Java, Kotlin + Full Repo Inventory)       |     Yes     |      Yes       |            Yes (SeatSpot, CodeAtlas-AI, expressjs/cors, fixtures)             |         Yes          | No (awaiting approval) |           No           |
-| Flowchart Fix (Activities, Compose Screens, Routes, Call Graphs + UI) |     Yes     |      Yes       |             Yes (SeatSpot: 0 → 10 flows; CodeAtlas-AI: 76 flows)              |         Yes          | No (awaiting approval) |           No           |
-| Relations Fix (3-Level Graph, Hierarchy, Inventory, Impact + UI)      |     Yes     |      Yes       |              Yes (SeatSpot: 1 → 39 dirs, 59 files, 137 symbols)               |         Yes          | No (awaiting approval) |           No           |
-| Shared AI Provider Architecture (`OllamaProvider` + `GeminiProvider`) |     Yes     |      Yes       | Yes (`ollama/qwen3.5:4b` live 4/4 stages; Gemini config & guards unit-tested) |         Yes          | No (awaiting approval) |           No           |
-| Hybrid AI Analysis Engine & Evidence Validator                        |     Yes     |      Yes       |             Yes (SeatSpot 4/4 stages, 0 dropped items, 0 errors)              |         Yes          | No (awaiting approval) |           No           |
-| 9-Section Engineering Report + Expandable Findings + PDF Export       |     Yes     |      Yes       |                  Yes (SeatSpot 9 sections, 103,206-byte PDF)                  |         Yes          | No (awaiting approval) |           No           |
-| Dual-Tab Improvements (Code + Product Features)                       |     Yes     |      Yes       |          Yes (SeatSpot 4 AI code improvements + 4 product features)           |         Yes          | No (awaiting approval) |           No           |
-| Render Production Configuration (`render.yaml`, `.env.example`, docs) |     Yes     |      Yes       |                                      N/A                                      |         Yes          | No (awaiting approval) |           No           |
+| Area                                                                  | Implemented | Tested Locally |                         Verified with Real Repo Data                          | Ready for Production |
+| --------------------------------------------------------------------- | :---------: | :------------: | :---------------------------------------------------------------------------: | :------------------: |
+| Google OAuth + Email/Password + Guest + MongoDB Auth                  |     Yes     |      Yes       |                          N/A (DB integration tests)                           |         Yes          |
+| Analysis Foundation (TS/JS, Java, Kotlin + Full Repo Inventory)       |     Yes     |      Yes       |            Yes (SeatSpot, CodeAtlas-AI, expressjs/cors, fixtures)             |         Yes          |
+| Flowchart Fix (Activities, Compose Screens, Routes, Call Graphs + UI) |     Yes     |      Yes       |             Yes (SeatSpot: 0 → 10 flows; CodeAtlas-AI: 76 flows)              |         Yes          |
+| Relations Fix (3-Level Graph, Hierarchy, Inventory, Impact + UI)      |     Yes     |      Yes       |              Yes (SeatSpot: 1 → 39 dirs, 59 files, 137 symbols)               |         Yes          |
+| Shared AI Provider Architecture (`OllamaProvider` + `GeminiProvider`) |     Yes     |      Yes       | Yes (`ollama/qwen3.5:4b` live 4/4 stages; Gemini config & guards unit-tested) |         Yes          |
+| Hybrid AI Analysis Engine & Evidence Validator                        |     Yes     |      Yes       |             Yes (SeatSpot 4/4 stages, 0 dropped items, 0 errors)              |         Yes          |
+| Engineering Report + Expandable Findings + PDF Export                 |     Yes     |      Yes       |                  Yes (SeatSpot 9 sections, 103,206-byte PDF)                  |         Yes          |
+| Dual-Tab Improvements (Code + Product Features)                       |     Yes     |      Yes       |          Yes (SeatSpot 4 AI code improvements + 4 product features)           |         Yes          |
+| Render Production Configuration (`render.yaml`, `.env.example`, docs) |     Yes     |      Yes       |                                      N/A                                      |         Yes          |
 
 ## 3. Root Causes Resolved
 
@@ -72,7 +74,7 @@ This report documents the completed engineering upgrade of **CodeAtlas AI** cove
 ## 7. Remaining Known Limitations
 
 1. **MongoDB Atlas Live Smoke Test**: Local automated integration tests verified real MongoDB document persistence via `mongodb-memory-server` because no live `MONGODB_URI` `.env` file is stored in this local workspace. Production MongoDB Atlas persistence should be verified once deployed with Render's Atlas URI.
-2. **Live Gemini API Call**: Not executed locally to avoid consuming Gemini API quota during local development (as instructed); `GeminiProvider` configuration, SDK integration, structured JSON schema call, retry/throttle logic, and production guards are verified by build and unit tests.
+2. **Live Gemini API Call**: Deferred during this local milestone to preserve Gemini API quota; `GeminiProvider` configuration, SDK integration, structured JSON schema call, retry/throttle logic, and production guards were unit-tested here and subsequently verified live in [`docs/GEMINI_FINAL_VERIFICATION.md`](GEMINI_FINAL_VERIFICATION.md) and [`docs/TESTING_REPORT.md`](TESTING_REPORT.md).
 3. **AST Language Scope**: Deep AST parsing supports JavaScript, TypeScript, Java, and Kotlin. Other languages (Python, Go, Rust, etc.) receive full directory & file inventory graphs and manifest scanning without fabricated symbol edges.
 4. **Local CPU Latency for Qwen**: Running `qwen3.5:4b` on CPU averages ~8.4 tokens/sec (~2–3 minutes per stage); production Gemini (`gemini-2.5-flash`) executes in seconds per stage.
 5. **P2 Test Sandbox**: Isolated remote test execution remains disabled by design (`ENABLE_TEST_SANDBOX=false`); users download `.patch` files to run tests locally.
